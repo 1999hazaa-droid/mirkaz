@@ -167,7 +167,7 @@ a.chip{text-decoration:none;color:var(--ink);display:inline-flex;align-items:cen
 .adminnav a{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:4px 12px;border-radius:10px;color:#fff;text-decoration:none}
 .adminnav a:hover{background:var(--green2)}.adminnav a[aria-current=page]{background:var(--gold);color:var(--green);font-weight:700}
 .navtitle{color:var(--gold);font-size:13px;padding:10px 12px 2px}.count{background:#fff;color:var(--green);border-radius:999px;font-size:13px;padding:0 8px;font-weight:700}
-.adminmain{min-width:0;display:flex;flex-direction:column;gap:10px}.adminmain .panel{max-width:860px}.adminmain h1{color:var(--green);font-size:26px}
+.adminmain{min-width:0;display:flex;flex-direction:column;gap:10px}.adminmain .panel{max-width:860px}.spark{width:100%;height:64px;display:block;margin-top:6px}.trend{text-decoration:none;color:inherit;gap:2px}.share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding-block:6px}.share .bar{grid-column:1/-1;display:block;height:8px;min-height:0;background:var(--line);border-radius:6px;overflow:hidden}.share .bar i{display:block;height:100%;background:var(--green);border-radius:6px}.adminmain h1{color:var(--green);font-size:26px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.stat{gap:0;padding:16px}
 .listbar{margin:0}.listbar input,.listbar select{min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;min-width:0;flex:1 1 140px}
 .listbar input{flex-basis:220px}.pager{justify-content:center}.pager .btn:disabled{opacity:.4;cursor:default}
@@ -2215,32 +2215,110 @@ const logTab = () => listing('log', {rows:DATA.log, text:l => [l.actor_name, l.a
 
 /* ---------- الصفحة الرئيسية للإدارة ---------- */
 const ACTIVITY_LINK = {'حساب جديد':r => `#/admin/user/${r.ref}`, 'محل مسجّل':r => `#/shop/${r.ref}`, 'مقدم خدمة':r => `#/pro/${r.ref}`, 'طلب خدمة':r => `#/order/${r.ref}`, 'طلب بحث':r => `#/wanted/${r.ref}`, 'منتج':r => `#/product/${r.ref}`, 'بلاغ':() => '#/admin/reports'};
-function overviewTab() {
-  const v = k => DATA.stats[k] ?? '—';
-  const tile = (label, k, href) => `<a class="card stat" href="${href}" data-stat="${k}"><span class="big-num">${v(k)}</span><span class="muted">${label}</span></a>`;
-  const need = [['محلات تنتظر المراجعة', 'review_shops', '#/admin/review'], ['مقدمو خدمة ينتظرون المراجعة', 'review_providers', '#/admin/review'], ['منتجات تنتظر المراجعة', 'review_products', '#/admin/products'], ['بلاغات مفتوحة', 'open_reports', '#/admin/reports']];
-  return `<div class="stats">${tile('إجمالي المستخدمين', 'users', '#/admin/users')}${tile('المحلات المسجلة', 'shops', '#/admin/shops')}${tile('مقدمو الخدمات', 'providers', '#/admin/providers')}${tile('طلبات جديدة (7 أيام)', 'new_requests', '#/admin/requests')}${tile('طلبات الصيانة', 'maintenance', '#/admin/requests')}${tile('المنتجات المنشورة', 'products', '#/admin/products')}</div>
-    <p class="muted">أرقام فعلية من قاعدة البيانات. «طلبات جديدة» تشمل طلبات الصيانة والبحث. ${actBtn('refresh', 'تحديث', {}, 'btn alt')}</p>
-    ${box(`<h2 class="sub">تحتاج إلى مراجعة</h2>${need.map(([t, k, h]) => `<p class="item"><a href="${h}">${t}</a><strong>${v(k)}</strong></p>`).join('')}`)}
-    ${box(`<h2 class="sub">أحدث الأنشطة</h2>${DATA.recent.length ? DATA.recent.map(r => `<p class="item"><a href="${(ACTIVITY_LINK[r.kind] || (() => '#/admin'))(r)}">${r.kind}: ${r.label}</a><span class="muted">${day(r.at)}</span></p>`).join('') : '<p class="muted">لا يوجد نشاط بعد.</p>'}`)}`;
+/* ---------- لوحة القيادة (المرحلة 12): كل الأرقام تُحسب من بيانات يحق للموظف رؤيتها ---------- */
+const mDay = d => new Date(d).toLocaleDateString('en-CA', {timeZone:'Asia/Muscat'});
+const lastDays = n => Array.from({length:n}, (_, i) => mDay(Date.now() - (n - 1 - i) * 864e5));
+const perDay = (rows, n) => { const keys = lastDays(n), c = Object.fromEntries(keys.map(k => [k, 0]));
+  rows.forEach(r => { if (r.created_at) { const k = mDay(r.created_at); if (k in c) c[k]++; } }); return keys.map(k => c[k]); };
+const sum = a => a.reduce((x, y) => x + y, 0);
+const bars = (vals, title) => { const max = Math.max(1, ...vals), w = 280 / vals.length;
+  return `<svg viewBox="0 0 280 64" class="spark" role="img" aria-label="${title}: ${vals.join('، ')}">${vals.map((v, i) => `<rect x="${i * w + 2}" y="${60 - (v / max) * 56}" width="${w - 4}" height="${Math.max(2, (v / max) * 56)}" rx="3" fill="${i === vals.length - 1 ? 'var(--gold)' : 'var(--green)'}"/>`).join('')}</svg>`; };
+const trend = (rows, label, href) => { const d = perDay(rows, 14), cur = sum(d.slice(7)), prev = sum(d.slice(0, 7)), diff = cur - prev;
+  const t = diff === 0 ? 'ثابت عن الأسبوع السابق' : `${diff > 0 ? '▲ +' : '▼ −'}${Math.abs(diff)} عن الأسبوع السابق`;
+  return `<a class="card trend" href="${href}"><span class="muted">${label}</span><span class="big-num">${cur}</span><span class="muted">آخر 7 أيام · ${t}</span>${bars(d, label + ' آخر 14 يومًا')}</a>`; };
+const share = (pairs, empty) => { const tot = sum(pairs.map(p => p[1])), max = Math.max(1, ...pairs.map(p => p[1]));
+  return pairs.length ? pairs.map(([n, c]) => `<div class="share"><span>${n}</span><strong>${c}</strong><span class="bar"><i style="width:${Math.round(c / max * 100)}%"></i></span></div>`).join('') : `<p class="muted">${empty}</p>`; };
+const tally = (rows, key) => Object.entries(rows.reduce((m, r) => { const k = key(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+const hoursAgo = d => (Date.now() - Date.parse(d)) / 36e5;
+function actionQueue() {
+  const pend = k => (k === 'shop' ? DATA.shops : DATA.providers).filter(x => PENDING.includes(stage(k, x))).length;
+  const items = [
+    ['محلات تنتظر المراجعة', pend('shop'), '#/admin/review'], ['مقدمو خدمة ينتظرون المراجعة', pend('provider'), '#/admin/review'],
+    ['منتجات تنتظر المراجعة', DATA.products.filter(p => productState(p) === 'pending').length, '#/admin/products'],
+    ['بلاغات مفتوحة', DATA.reports.filter(r => r.status === 'open').length, '#/admin/reports'],
+    ['رسائل دعم مفتوحة', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, '#/admin/support'],
+    ['ملاحظات تجريبية مفتوحة', feedbackRows().filter(m => m.status === 'open').length, '#/admin/feedback'],
+    ['طلبات صيانة لم يصلها مقدم خدمة منذ أكثر من يوم', DATA.requests.filter(r => r.status === 'sent' && hoursAgo(r.created_at) > 24).length, '#/admin/requests'],
+    ['طلبات «وين أحصل؟» بلا رد منذ أكثر من 3 أيام', DATA.finds.filter(f => f.status === 'open' && hoursAgo(f.created_at) > 72 && !DATA.findReplies.some(r => r.find_id === f.id)).length, '#/admin/finds']];
+  return items;
 }
+function overviewTab() {
+  const v = k => DATA.stats[k] ?? '—', tot = (rows, w) => `<span class="muted">الإجمالي ${rows}</span>`;
+  const q = actionQueue(), open = sum(q.map(i => i[1]));
+  const allReviews = [...(DATA.reviews || []), ...(DATA.shopReviews || [])];
+  const reqStatus = tally(DATA.requests, r => REQUEST_STATUS[r.status] || r.status);
+  const cats = Object.fromEntries(catList().map(c => [c.id, c.name]));
+  return `<div class="stats">${[['إجمالي المستخدمين', 'users', '#/admin/users'], ['المحلات المسجلة', 'shops', '#/admin/shops'], ['مقدمو الخدمات', 'providers', '#/admin/providers'], ['المنتجات المنشورة', 'products', '#/admin/products']].map(([l, k, h]) => `<a class="card stat" href="${h}" data-stat="${k}"><span class="big-num">${v(k)}</span><span class="muted">${l}</span></a>`).join('')}</div>
+    ${box(`<h2 class="sub">تحتاج إجراءً الآن <span class="count">${open}</span></h2>${open ? '' : '<p class="muted">لا شيء ينتظرك. كل شيء مراجَع.</p>'}${q.filter(i => i[1]).map(([t, c, h]) => `<p class="item"><a href="${h}">${t}</a><strong>${c}</strong></p>`).join('')}`)}
+    <h2 class="sub">النمو آخر 7 أيام</h2>
+    <div class="stats">${trend(DATA.users, 'حسابات جديدة', '#/admin/users')}${trend(DATA.requests, 'طلبات صيانة', '#/admin/requests')}${trend(DATA.finds, 'طلبات «وين أحصل؟»', '#/admin/finds')}${trend([...DATA.shops, ...DATA.providers], 'محلات ومقدمو خدمة جدد', '#/admin/review')}${trend(allReviews, 'تقييمات جديدة', '#/admin/reviews')}${trend(DATA.reports, 'بلاغات جديدة', '#/admin/reports')}</div>
+    <div class="stack">
+      ${box(`<h2 class="sub">الأعضاء حسب النوع</h2>${share(tally(DATA.users, u => ROLE[u.role]), 'لا يوجد أعضاء.')}`)}
+      ${box(`<h2 class="sub">حالة طلبات الصيانة</h2>${share(reqStatus, 'لا توجد طلبات بعد.')}`)}
+      ${box(`<h2 class="sub">المحلات حسب الولاية</h2>${share(tally(DATA.shops, s => s.wilaya).slice(0, 6), 'لا توجد محلات.')}`)}
+      ${box(`<h2 class="sub">المحلات حسب التصنيف</h2>${share(tally(DATA.shops, s => cats[s.category_id]).slice(0, 6), 'لا توجد محلات.')}`)}
+      ${box(`<h2 class="sub">مقدمو الخدمة حسب التخصص</h2>${share(tally(DATA.providers.flatMap(p => (p.specialties || []).map(sp => ({sp}))), x => serviceName(x.sp)).slice(0, 6), 'لا يوجد مقدمو خدمة.')}`)}
+      ${box(`<h2 class="sub">أكثر عمليات البحث</h2>${share((DATA.popular || []).slice(0, 6).map(p => [p.term || '', Number(p.total || 0)]).filter(p => p[0]), 'لا توجد عمليات بحث بعد.')}`)}
+    </div>
+    ${box(`<h2 class="sub">اختصارات</h2><div class="row"><a class="btn" href="#/admin/search">بحث شامل</a><a class="btn alt" href="#/admin/review">طلبات التسجيل</a><a class="btn alt" href="#/admin/campaigns">الحملات</a>${isAdmin() ? '<a class="btn alt" href="#/admin/ads">إعلان جديد</a><a class="btn alt" href="#/admin/notify">إشعار عام</a><a class="btn alt" href="#/admin/export">تصدير</a>' : ''}</div>`)}
+    ${box(`<h2 class="sub">أحدث الأنشطة</h2>${DATA.recent.length ? DATA.recent.map(r => `<p class="item"><a href="${(ACTIVITY_LINK[r.kind] || (() => '#/admin'))(r)}">${r.kind}: ${r.label}</a><span class="muted">${day(r.at)}</span></p>`).join('') : '<p class="muted">لا يوجد نشاط بعد.</p>'}`)}
+    <p class="muted">أرقام فعلية من قاعدة البيانات وقت التحميل. ${actBtn('refresh', 'تحديث', {}, 'btn alt')}</p>`;
+}
+
+/* ---------- بحث شامل ---------- */
+const searchTab = () => box(`<label>ابحث في الأعضاء والمحلات ومقدمي الخدمة والمنتجات والطلبات<input id="adminq" type="search" autocomplete="off" placeholder="اسم، رقم هاتف، رقم طلب، خدمة، ولاية" maxlength="60"></label>`) + '<div id="adminres" class="stack" aria-live="polite"><p class="muted">اكتب حرفين على الأقل.</p></div>';
+function adminSearch(raw) {
+  const q = raw.trim().toLowerCase(); if (q.length < 2) return '<p class="muted">اكتب حرفين على الأقل.</p>';
+  const has = (...f) => f.some(x => String(x ?? '').toLowerCase().includes(q));
+  const sec = (title, rows) => rows.length ? box(`<h2 class="sub">${title} <span class="count">${rows.length}</span></h2>${rows.slice(0, 8).map(([t, h, n]) => `<p class="item"><a href="${h}">${t}</a><span class="muted">${n || ''}</span></p>`).join('')}${rows.length > 8 ? `<p class="muted">و${rows.length - 8} نتيجة أخرى. دقّق البحث.</p>` : ''}`) : '';
+  const out = [
+    sec('الأعضاء', DATA.users.filter(u => has(u.full_name, u.phone, u.wilaya)).map(u => [u.full_name || 'دون اسم', `#/admin/user/${u.id}`, ROLE[u.role]])),
+    sec('المحلات', DATA.shops.filter(s => has(s.name, s.wilaya, s.id)).map(s => [s.name, `#/shop/${s.id}`, s.wilaya])),
+    sec('مقدمو الخدمة', DATA.providers.filter(p => has(p.name, (p.areas || []).join(' '))).map(p => [p.name, `#/pro/${p.id}`, (p.areas || [])[0]])),
+    sec('المنتجات', DATA.products.filter(p => has(p.name, p.title)).map(p => [p.name || p.title, `#/product/${p.id}`, productState(p) === 'published' ? 'منشور' : 'غير منشور'])),
+    sec('طلبات الصيانة', DATA.requests.filter(r => has(r.id, serviceName(r.service), r.wilaya, r.problem)).map(r => [`طلب #${r.id} · ${serviceName(r.service)}`, `#/order/${r.id}`, REQUEST_STATUS[r.status]])),
+    sec('طلبات «وين أحصل؟»', DATA.finds.filter(f => has(f.id, f.title, f.what, f.wilaya)).map(f => [`#${f.id} · ${f.title || f.what || ''}`, `#/wanted/${f.id}`, f.wilaya]))
+  ].join('');
+  return out || '<p class="muted">لا توجد نتائج مطابقة.</p>';
+}
+document.addEventListener('input', e => { if (e.target.id === 'adminq' && isStaff()) { const r = document.getElementById('adminres'); if (r) r.innerHTML = adminSearch(e.target.value); } });
+
+/* ---------- تصدير (للمدير فقط): أعمدة محدودة بلا أرقام هواتف ولا عناوين ---------- */
+const csvCell = c => { let t = unesc(String(c ?? '')); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+const EXPORTS = {
+  users:['الأعضاء', () => [['الاسم', 'النوع', 'الولاية', 'الحالة', 'تاريخ التسجيل'], ...DATA.users.map(u => [u.full_name, ROLE[u.role], u.wilaya, u.suspended ? 'موقوف' : 'نشط', u.created_at])]],
+  shops:['المحلات', () => [['الرقم', 'الاسم', 'الولاية', 'الحالة', 'تاريخ التسجيل'], ...DATA.shops.map(s => [s.id, s.name, s.wilaya, STAGE[stage('shop', s)] || s.status, s.created_at])]],
+  providers:['مقدمو الخدمة', () => [['الاسم', 'التخصصات', 'الحالة', 'تاريخ التسجيل'], ...DATA.providers.map(p => [p.name, (p.specialties || []).map(serviceName).join('، '), STAGE[stage('provider', p)] || p.status, p.created_at])]],
+  requests:['طلبات الصيانة', () => [['الرقم', 'الخدمة', 'الولاية', 'الحالة', 'تاريخ الطلب'], ...DATA.requests.map(r => [r.id, serviceName(r.service), r.wilaya, REQUEST_STATUS[r.status], r.created_at])]]
+};
+const exportTab = () => !isAdmin() ? denied()[1] : box(`<h2 class="sub">تصدير إلى ملف CSV</h2><p class="muted">يفتح في Excel وGoogle Sheets. لا يتضمن أرقام الهواتف ولا الأوصاف ولا المواقع. الملف يحتوي بيانات أشخاص، فاحفظه في مكان آمن ولا ترسله عبر قنوات عامة.</p>${Object.entries(EXPORTS).map(([k, [t, f]]) => `<p class="item"><span>${t}</span><button type="button" class="btn alt" data-export="${k}">تنزيل</button></p>`).join('')}<p class="note" id="exportnote" role="status" hidden></p>`);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-export]'); if (!b || !isAdmin() || !EXPORTS[b.dataset.export]) return;
+  const note = document.getElementById('exportnote');
+  try {
+    const rows = EXPORTS[b.dataset.export][1](), blob = new Blob(['﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mirkaz-${b.dataset.export}-${mDay(Date.now())}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    note.textContent = `جُهّز الملف (${rows.length - 1} صفًا).`;
+  } catch { note.textContent = 'تعذّر التنزيل في هذا المتصفح. افتح الرابط من المتصفح مباشرة.'; }
+  note.hidden = false;
+});
 
 /* ---------- الهيكل ---------- */
 function adminMenu() {
   const n = (list) => list ? ` <span class="count">${list}</span>` : '';
   const pending = DATA.shops.filter(s => PENDING.includes(stage('shop', s))).length + DATA.providers.filter(s => PENDING.includes(stage('provider', s))).length;
   const all = [
-    ['الرئيسية', [['', 'ملخص المنصة', 0], ['support', 'رسائل الدعم', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, true], ['platform', 'حالة المنصة', 0, true]]],
+    ['الرئيسية', [['', 'ملخص المنصة', 0], ['search', 'بحث شامل', 0], ['support', 'رسائل الدعم', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, true], ['platform', 'حالة المنصة', 0, true]]],
     ['التسويق', [['campaigns', 'الحملات', 0], ['marketing', 'مؤشرات التسويق', 0]]],
     ['الإطلاق التجريبي', [['launch', 'مؤشرات الإطلاق', 0], ['areas', 'مناطق الإطلاق', 0, true], ['feedback', 'الملاحظات', feedbackRows().filter(m => m.status === 'open').length]]],
     ['الأعضاء', [['users', 'المستخدمون', 0], ['review', 'طلبات التسجيل', pending], ['shops', 'دليل المحلات', 0], ['providers', 'مقدمو الخدمة', 0], ['categories', 'تصنيفات المحلات', 0, true]]],
     ['الخدمات والمنتجات', [['requests', 'طلبات الصيانة', 0], ['services', 'تصنيفات الخدمات', 0, true], ['products', 'المنتجات', DATA.products.filter(p => productState(p) === 'pending').length], ['pcats', 'تصنيفات المنتجات', 0, true], ['finds', 'طلبات «وين أحصل؟»', 0]]],
-    ['المحتوى', [['reviews', 'التقييمات والتعليقات', 0], ['reports', 'البلاغات والشكاوى', DATA.reports.filter(r => r.status === 'open').length], ['ads', 'المحتوى والبنرات', 0, true], ['notify', 'إشعار عام', 0, true], ['log', 'سجل النشاط', 0, true]]]
+    ['المحتوى', [['reviews', 'التقييمات والتعليقات', 0], ['reports', 'البلاغات والشكاوى', DATA.reports.filter(r => r.status === 'open').length], ['ads', 'المحتوى والبنرات', 0, true], ['notify', 'إشعار عام', 0, true], ['log', 'سجل النشاط', 0, true], ['export', 'تصدير البيانات', 0, true]]]
   ];
   return all.map(([title, items]) => [title, items.filter(i => !i[3] || isAdmin()).map(([k, t, c]) => ({key:k, label:t, badge:n(c)}))]);
 }
 const ADMIN_BODY = () => ({'':overviewTab, users:usersTab, review:reviewTab, shops:shopsTab, providers:providersTab, requests:requestsTab, services:adminServicesTab, products:productsTab, pcats:adminPcatsTab, finds:findsTab,
-  reviews:reviewsTab, reports:reportsTab, ads:adsTab, notify:notifyTab, log:logTab, categories:categoriesTab, support:supportTab, platform:platformTab, launch:launchTab, areas:areasTab, feedback:feedbackTab, review:() => ownerlessConsent() + reviewTab(), campaigns:campaignsTab, marketing:marketingTab});
+  reviews:reviewsTab, reports:reportsTab, ads:adsTab, notify:notifyTab, log:logTab, categories:categoriesTab, support:supportTab, platform:platformTab, launch:launchTab, areas:areasTab, feedback:feedbackTab, review:() => ownerlessConsent() + reviewTab(), campaigns:campaignsTab, marketing:marketingTab, search:searchTab, export:exportTab});
 const categoriesTab = () => form('addcategory', input('اسم تصنيف جديد', 'name', '', 'required minlength="2" maxlength="40"') + input('الترتيب', 'sort', '100', 'type="number" min="0" max="998"'), 'إضافة التصنيف')
   + catList().map(c => `<div class="card" data-category="${c.id}"><form class="stack" data-live="editcategory">${hidden('id', c.id)}${input('الاسم', 'name', c.name, `required minlength="2" maxlength="40"${c.is_other ? ' readonly' : ''}`)}${input('الترتيب', 'sort', c.sort, 'type="number" min="0" max="999"')}<p class="muted">${DATA.shops.filter(s => s.category_id === c.id).length} من المحلات</p><div class="row"><button class="btn alt" type="submit">حفظ</button>${c.is_other ? '<span class="muted">تصنيف أساسي لا يُحذف</span>' : actBtn('delcat', 'حذف (تنتقل محلاته إلى «محلات أخرى»)', {id:c.id}, 'btn alt')}</div><p class="note" role="status" hidden></p></form></div>`).join('');
 function adminPage(arg) {
