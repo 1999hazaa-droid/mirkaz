@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://1999hazaa-droid.github.io/mirkaz/sitemap.xml
