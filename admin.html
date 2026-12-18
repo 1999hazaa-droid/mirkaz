@@ -1649,7 +1649,7 @@ function providerPage(tab) {
   const need = fn => () => me ? fn() : '<p class="note">أنشئ ملفك أولًا من تبويب «ملفي».</p>';
   const listTab = (k, empty) => need(() => `<div>${actBtn('refresh', 'تحديث', {}, 'btn alt')}</div>` + (k === 'new' && me.status !== 'approved' ? '<p class="note">تظهر لك الطلبات بعد اعتماد ملفك.</p>' : cards(lists[k].map(r => orderCard(r)), empty)));
   return dashboard('provider', 'لوحة مقدم الخدمة', [['profile','ملفي'], label('new','طلبات جديدة'), label('quoted','قدمت عليها عروضًا'), label('accepted','العروض المقبولة'), label('active','قيد التنفيذ'), label('done','المكتملة'), label('cancelled','الملغاة'), ['history','سجل العروض'], ['specialties','التخصصات'], ['areas','مناطق العمل'], ['reviews','التقييمات'], ['notifications',`الإشعارات${unread() ? ` (${unread()})` : ''}`], ['settings','الإعدادات']], tab, {
-    profile: () => (me ? statusBox('provider', me) + consentBox('provider', me) + `<div><a class="btn alt" href="#/pro/${me.id}">${me.status === 'approved' ? 'عرض صفحتي العامة' : 'معاينة صفحتي'}</a></div>` : '') + providerForm(me),
+    profile: () => (me ? statusBox('provider', me) + consentBox('provider', me) + providerStrength(me) + providerShareBox(me) + `<div><a class="btn alt" href="#/pro/${me.id}">${me.status === 'approved' ? 'عرض صفحتي العامة' : 'معاينة صفحتي'}</a></div>` : '') + providerForm(me),
     new: listTab('new', 'لا توجد طلبات جديدة في تخصصك ومناطقك.'),
     quoted: listTab('quoted', 'لا توجد عروض بانتظار رد.'),
     accepted: listTab('accepted', 'لا توجد عروض مقبولة حاليًا.'),
@@ -2006,21 +2006,46 @@ function shopStrength(s) {
   const priced = prods.filter(p => p.price != null).length;
   const p = privOf(s.id);
   const items = [
-    ['شعار المحل', !!s.logo_path, '#/merchant/page', 'يخلي محلك معروف من أول نظرة.'],
+    ['شعار المحل', !!s.logo_path, '#/merchant/page', 'يخلي محلك معروف من أول نظرة.', '[name=logo]'],
     ['3 صور للمحل على الأقل', DATA.photos.filter(x => x.shop_id === s.id).length >= 3 || (!!s.cover_path && DATA.photos.some(x => x.shop_id === s.id)), '#/merchant/photos', 'الزبون يحب يشوف المحل قبل ما يزوره.'],
-    ['وصف واضح للمحل', unesc(s.description || '').trim().length >= 30, '#/merchant/page', 'اكتب وش تبيع وش يميزك، في سطرين.'],
-    ['ساعات العمل', !!(s.hours || '').trim(), '#/merchant/page', 'عشان ما يجيك أحد والمحل مسكّر.'],
-    ['موقع المحل على الخريطة', hasLocation(s) || p.lat != null, '#/merchant/page', 'يوصلك الزبون بدون ما يتصل يسأل.'],
+    ['وصف واضح للمحل', unesc(s.description || '').trim().length >= 30, '#/merchant/page', 'اكتب وش تبيع وش يميزك، في سطرين.', '[name=description]'],
+    ['ساعات العمل', !!(s.hours || '').trim(), '#/merchant/page', 'عشان ما يجيك أحد والمحل مسكّر.', '[name=hours]'],
+    ['موقع المحل على الخريطة', hasLocation(s) || p.lat != null, '#/merchant/page', 'يوصلك الزبون بدون ما يتصل يسأل.', 'fieldset.picker button'],
     ['5 منتجات على الأقل', prods.length >= 5, '#/merchant/products', 'كل منتج تضيفه يطلع في نتائج البحث.'],
     ['أسعار لمنتجاتك', prods.length > 0 && priced >= Math.ceil(prods.length / 2), '#/merchant/products', 'المنتج اللي عليه سعر ياخذ رسائل أكثر.'],
     ['صور لمنتجاتك', prods.length > 0 && withPhoto >= Math.min(3, prods.length), '#/merchant/products', 'صورة واحدة لكل منتج تكفي.']];
-  const done = items.filter(x => x[1]).length, pct = Math.round(done / items.length * 100);
-  if (done === items.length) return box(`<h3>قوة صفحة محلك: مكتملة</h3><p class="ok">صفحتك مكتملة. حدّث الأسعار أولًا بأول عشان تبقى ظاهرة للزبائن.</p>`);
-  return box(`<h3>قوة صفحة محلك: ${pct}%</h3>
-    <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}" aria-label="أكملت ${done} من ${items.length}"><span style="width:${pct}%"></span></div>
-    <p class="muted">أكملت ${done} من ${items.length}. الصفحة المكتملة تطلع أكثر في البحث ويثق فيها الزبون.</p>
-    <ul class="checklist">${items.map(([t, ok, href, why]) => ok ? `<li class="done"><span aria-hidden="true">✓</span> ${t}</li>` : `<li><span aria-hidden="true">○</span> <a href="${href}">${t}</a><br><small class="muted">${why}</small></li>`).join('')}</ul>`);
+  return strengthBox('قوة صفحة محلك', items, 'الصفحة المكتملة تطلع أكثر في البحث ويثق فيها الزبون.');
 }
+/* ---------- قوة ملف مقدم الخدمة ومشاركته ---------- */
+function providerStrength(me) {
+  const items = [
+    ['صورة أو شعار', !!me.avatar_path, '#/provider/profile', 'الزبون يرتاح لما يشوف وجه أو شعار.', '[name=avatar]'],
+    ['وصف واضح لخدماتك', unesc(me.description || '').trim().length >= 30, '#/provider/profile', 'اكتب وش تسوي وكم سنة خبرتك.', '[name=description]'],
+    ['أوقات العمل', !!(me.hours || '').trim(), '#/provider/profile', 'عشان يعرف الزبون متى يطلبك.', '[name=hours]'],
+    ['رقم تواصل', !!(me.public_phone || '').trim(), '#/provider/profile', 'اختياري، بس يسهّل على الزبون.', '[name=public_phone]'],
+    ['منطقتين عمل أو أكثر', (me.areas || []).length >= 2, '#/provider/areas', 'كل منطقة تضيفها توصلك طلباتها.', '']];
+  return strengthBox('قوة ملفك', items, 'الملف المكتمل يجيه طلبات أكثر ويثق فيه الزبون.');
+}
+function providerShareBox(me) {
+  if (me.status !== 'approved') return '';
+  return box(shareBar(appLink('pro/' + me.id), `${unesc(me.name)} في مركاز. اطلب الخدمة وشوف التقييمات من هنا:`, 'شارك ملفك مع زبائنك')
+    + '<p class="muted gap-top">انشره في حالة واتساب. كل زبون يطلبك من مركاز ويقيّمك يرفع ترتيبك.</p>');
+}
+function strengthBox(title, items, why) {
+  const done = items.filter(x => x[1]).length, pct = Math.round(done / items.length * 100);
+  if (done === items.length) return box(`<h3>${title}: مكتمل</h3><p class="ok">كل البنود مكتملة. حافظ على بياناتك محدّثة.</p>`);
+  return box(`<h3>${title}: ${pct}%</h3>
+    <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}" aria-label="أكملت ${done} من ${items.length}"><span style="width:${pct}%"></span></div>
+    <p class="muted">أكملت ${done} من ${items.length}. ${why}</p>
+    <ul class="checklist">${items.map(([t, ok, href, tip, sel]) => ok ? `<li class="done"><span aria-hidden="true">✓</span> ${t}</li>` : `<li><span aria-hidden="true">○</span> <a href="${href}"${sel ? ` data-focus="${sel}"` : ''}>${t}</a><br><small class="muted">${tip}</small></li>`).join('')}</ul>`);
+}
+/* بنود القائمة تنقل للحقل نفسه وتضع المؤشر فيه */
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-focus]'); if (!a) return;
+  const go = () => { const el = document.querySelector('#app ' + a.dataset.focus); if (!el) return; el.scrollIntoView({behavior:'smooth', block:'center'}); setTimeout(() => el.focus({preventScroll:true}), 350); };
+  if (location.hash === a.getAttribute('href')) { e.preventDefault(); go(); } else setTimeout(go, 700);
+});
+
 function shopShareBox(s) {
   if (s.status !== 'approved') return '';
   const name = unesc(s.name);
