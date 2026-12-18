@@ -1,7 +1,7 @@
 /* مركاز: خدمة العمل. تخزّن هيكل الصفحة والملفات الثابتة من نفس الموقع فقط.
    لا تخزّن أبدًا طلبات قاعدة البيانات أو الحسابات أو الصور الخاصة (كلها من نطاقات أخرى)،
    فالتطبيق لا يعمل دون إنترنت إلا في عرض آخر صفحة محفوظة. */
-const VERSION = 'mirkaz-v19';
+const VERSION = 'mirkaz-v20';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
