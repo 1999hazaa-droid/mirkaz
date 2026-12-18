@@ -125,6 +125,8 @@ a.card:hover{transform:translateY(-3px);border-color:var(--gold)}
 .form{max-width:620px}.form label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 .note{background:#FFF2D6;color:#6B4300;border-radius:12px;padding:10px 14px;font-size:14px}
 .ok{background:#E2F1E9;color:#11553A;border-radius:12px;padding:12px 14px}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 6px}.meter span{display:block;height:100%;background:var(--green);border-radius:99px}
+.checklist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}.checklist li.done{color:var(--muted)}.checklist li span{display:inline-block;width:1.2em;color:var(--green);font-weight:700}
 .stack{display:flex;flex-direction:column;gap:14px}
 footer{margin-top:72px;background:var(--green);color:#D3E0D9}
 footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px;padding-block:44px 28px}
@@ -1251,7 +1253,7 @@ function merchantPage(tab) {
   const stats = () => { const rows = DATA.visits.filter(v => v.shop_id === s.id); const since = n => rows.filter(v => Date.now() - Date.parse(v.day) < n * DAY_MS).reduce((a, v) => a + v.count, 0); const m = toModel(s);
     return `<div class="grid">${[['آخر 7 أيام', since(7)], ['آخر 30 يومًا', since(30)], ['منذ النشر', rows.reduce((a, v) => a + v.count, 0)]].map(([t, n]) => box(`<p class="muted">زيارات صفحة المحل — ${t}</p><p class="big-num">${n}</p>`)).join('')}</div><p class="muted">العدد تقريبي، ولا يحفظ هوية الزوار.</p>${box(`<p>${stars(m) || 'لا توجد تقييمات بعد'}</p><p class="muted">المحفوظ في المفضلة لا يظهر لك حفاظًا على خصوصية العملاء.</p>`)}`; };
   return dashboard('merchant', 'لوحة المحل', [['page','صفحة المحل'],['photos','الصور'],['products','المنتجات'],['services','الخدمات'],['wanted', s && unansweredFor(s).length ? `طلبات العملاء (${unansweredFor(s).length})` : 'طلبات العملاء'],['messages',`الرسائل${countTag(unreadMessages())}`],['stats','الإحصاءات'],['notifications',`الإشعارات${unread() ? ` (${unread()})` : ''}`],['settings','الإعدادات']], tab, {
-    page: () => s ? statusBox('shop', s) + consentBox('shop', s) + `<div><a class="btn alt" href="#/shop/${s.id}">${s.status === 'approved' ? 'عرض صفحتي العامة' : 'معاينة الصفحة'}</a></div>` + openControls() + locationNote() + editForm()
+    page: () => s ? statusBox('shop', s) + consentBox('shop', s) + shopStrength(s) + shopShareBox(s) + `<div><a class="btn alt" href="#/shop/${s.id}">${s.status === 'approved' ? 'عرض صفحتي العامة' : 'معاينة الصفحة'}</a></div>` + openControls() + locationNote() + editForm()
       : box('<p>لم تضف محلك بعد.</p><a class="btn" href="#/add-shop">أضف محلك إلى مركاز</a>'),
     photos: needShop(() => photoGrid(s.id, 'لا توجد صور بعد.') + form('addphotos', hidden('shop_id', s.id) + fileField('أضف صورًا (8 كحد أقصى)', 'photos', 'multiple required'), 'رفع الصور')),
     products: needShop(() => merchantProducts(s)),
@@ -2001,6 +2003,35 @@ function productFields(p = {}, qty = '') {
     + select('حالة التوفر', 'available', [['', 'غير مؤكد'], ['true', 'متوفر'], ['false', 'غير متوفر']], p.available == null ? '' : String(p.available))
     + input('الكمية (لا تظهر للعملاء)', 'quantity', qty, 'type="number" step="1" min="0" max="1000000"');
 }
+
+/* ---------- قوة صفحة المحل: قائمة تكملها خطوة خطوة، وكل بند يفتح مكانه ---------- */
+function shopStrength(s) {
+  const prods = DATA.products.filter(p => p.shop_id === s.id);
+  const withPhoto = prods.filter(p => DATA.productPhotos.some(x => x.product_id === p.id)).length;
+  const priced = prods.filter(p => p.price != null).length;
+  const p = privOf(s.id);
+  const items = [
+    ['شعار المحل', !!s.logo_path, '#/merchant/page', 'يخلي محلك معروف من أول نظرة.'],
+    ['3 صور للمحل على الأقل', DATA.photos.filter(x => x.shop_id === s.id).length >= 3 || (!!s.cover_path && DATA.photos.some(x => x.shop_id === s.id)), '#/merchant/photos', 'الزبون يحب يشوف المحل قبل ما يزوره.'],
+    ['وصف واضح للمحل', unesc(s.description || '').trim().length >= 30, '#/merchant/page', 'اكتب وش تبيع وش يميزك، في سطرين.'],
+    ['ساعات العمل', !!(s.hours || '').trim(), '#/merchant/page', 'عشان ما يجيك أحد والمحل مسكّر.'],
+    ['موقع المحل على الخريطة', hasLocation(s) || p.lat != null, '#/merchant/page', 'يوصلك الزبون بدون ما يتصل يسأل.'],
+    ['5 منتجات على الأقل', prods.length >= 5, '#/merchant/products', 'كل منتج تضيفه يطلع في نتائج البحث.'],
+    ['أسعار لمنتجاتك', prods.length > 0 && priced >= Math.ceil(prods.length / 2), '#/merchant/products', 'المنتج اللي عليه سعر ياخذ رسائل أكثر.'],
+    ['صور لمنتجاتك', prods.length > 0 && withPhoto >= Math.min(3, prods.length), '#/merchant/products', 'صورة واحدة لكل منتج تكفي.']];
+  const done = items.filter(x => x[1]).length, pct = Math.round(done / items.length * 100);
+  if (done === items.length) return box(`<h3>قوة صفحة محلك: مكتملة</h3><p class="ok">صفحتك مكتملة. حدّث الأسعار أولًا بأول عشان تبقى ظاهرة للزبائن.</p>`);
+  return box(`<h3>قوة صفحة محلك: ${pct}%</h3>
+    <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}" aria-label="أكملت ${done} من ${items.length}"><span style="width:${pct}%"></span></div>
+    <p class="muted">أكملت ${done} من ${items.length}. الصفحة المكتملة تطلع أكثر في البحث ويثق فيها الزبون.</p>
+    <ul class="checklist">${items.map(([t, ok, href, why]) => ok ? `<li class="done"><span aria-hidden="true">✓</span> ${t}</li>` : `<li><span aria-hidden="true">○</span> <a href="${href}">${t}</a><br><small class="muted">${why}</small></li>`).join('')}</ul>`);
+}
+function shopShareBox(s) {
+  if (s.status !== 'approved') return '';
+  const name = unesc(s.name);
+  return box(shareBar(appLink('shop/' + s.id), `${name} صار في مركاز. شوف منتجاتنا وأسعارنا وراسلنا مباشرة:`, 'شارك محلك مع زبائنك')
+    + `<p class="muted gap-top">انشره في حالة واتساب أو أرسله لزبائنك. وعلّق <a href="#/poster/${s.id}">ملصق QR للمحل</a> عند الكاشير.</p>`);
+}
 function merchantProducts(s) {
   const list = DATA.products.filter(p => p.shop_id === s.id);
   const stale = p => (p.price != null || p.available != null) && !isFresh(productModel(p));
@@ -2013,7 +2044,9 @@ function merchantProducts(s) {
         ${photos.length ? `<div class="gallery">${photos.map(x => `<figure>${picture(x.path, p.name, 'fill')}${actBtn('delpphoto', 'حذف', {id:x.id, path:x.path}, 'btn alt')}</figure>`).join('')}</div>` : ''}
         ${photos.length < 4 ? `<form class="stack" data-live="pphotos">${hidden('id', p.id)}${fileField('أضف صورًا (4 كحد أقصى)', 'photos', 'multiple required')}<button class="btn alt" type="submit">رفع الصور</button><p class="note" role="status" hidden></p></form>` : ''}
         <div>${actBtn('delproduct', 'حذف المنتج', {id:p.id}, 'btn alt')}</div></div></details></div>`; };
-  return `<details data-shop="new" ${list.length ? '' : 'open'}><summary>إضافة منتج جديد</summary>${form('addproduct', hidden('shop_id', s.id) + quickProductFields(), 'إضافة المنتج')}</details>`
+  const staleList = list.filter(stale);
+  const bulk = staleList.length > 1 ? box(`<p><strong>${staleList.length} منتجات</strong> مضى على تأكيد سعرها وتوفرها 30 يومًا، فما يظهر سعرها للعملاء.</p><div>${actBtn('confirmall', `أكّد أسعار ${staleList.length} منتجات بضغطة`, {shop:s.id})}</div><p class="muted">اضغط بس إذا الأسعار والتوفر ما تغيرت. اللي تغير عدّله من المنتج نفسه.</p>`) : '';
+  return bulk + `<details data-shop="new" ${list.length ? '' : 'open'}><summary>إضافة منتج جديد</summary>${form('addproduct', hidden('shop_id', s.id) + quickProductFields(), 'إضافة المنتج')}</details>`
     + cards(list.map(entry), 'لا يوجد منتج بعد.');
 }
 const wantedFor = s => s && s.status === 'approved' ? DATA.finds.filter(f => f.user_id !== user.id && f.status !== 'removed' && (DATA.findReplies.some(r => r.find_id === f.id && r.shop_id === s.id) || (['open','answered'].includes(f.status) && shopSells(s, f.category_id)))) : [];
@@ -2071,6 +2104,7 @@ const dropFiles = async paths => { if (paths.length) await db.storage.from('medi
 Object.assign(DIR_ACTS, {
   pfav: async d => { const id = Number(d.id); if (!user) return go('#/login'); must(DATA.productFavorites.includes(id) ? await db.from('product_favorites').delete().eq('product_id', id) : await db.from('product_favorites').insert({product_id:id})); },
   confirmproduct: async d => must(await db.rpc('confirm_product', {p_id:Number(d.id)})),
+  confirmall: async d => { const ids = DATA.products.filter(p => p.shop_id === Number(d.shop) && (p.price != null || p.available != null) && !isFresh(productModel(p))).map(p => p.id); for (const id of ids) must(await db.rpc('confirm_product', {p_id:id})); },
   delpphoto: async d => { must(await db.from('product_photos').delete().eq('id', Number(d.id))); await removeFile(d.path); },
   delproduct: async d => { const files = productFiles(Number(d.id)); must(await db.from('products').delete().eq('id', Number(d.id))); await dropFiles(files); },
   delpcat: async d => must(await db.rpc('admin_delete_product_category', {p_id:Number(d.id)})),
