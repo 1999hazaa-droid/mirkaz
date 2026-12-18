@@ -596,7 +596,7 @@ async function loadData() {
       shopCats:all('shop_product_categories'), stock:all('product_stock'), support:get('support_messages'), moderation:all('moderation'),
       productFavorites:db.from('product_favorites').select('product_id').then(r => must(r).map(f => f.product_id)),
       favorites:db.from('favorites').select('shop_id').then(r => must(r).map(f => f.shop_id))});
-    if (isStaff()) await into({campaigns:get('campaigns'), waAlerts:db.rpc('staff_wa_alerts').then(r => clean(must(r) || [])),
+    if (isStaff()) await into({campaigns:get('campaigns'), waAlerts:db.rpc('staff_wa_alerts').then(r => r.error ? [] : clean(r.data || [])),  /* لا تتعطل اللوحة قبل تطبيق تحديث القاعدة */
       mkt:db.rpc('marketing_stats', {p_days:mktDays ? Number(mktDays) : null}).then(r => { const d = must(r); return Array.isArray(d) ? d[0] : d; }),
       launchStats:db.rpc('launch_stats', {p_days:launchDays ? Number(launchDays) : null}).then(r => clean(must(r) || [])),
       users:fetchAll(() => db.rpc('staff_users')).then(clean),
