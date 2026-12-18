@@ -80,6 +80,7 @@ details.more[open] > summary{margin-bottom:12px}
 .poster .pqr svg{width:100%;height:auto;display:block}
 .poster .pcall{font-weight:700;font-size:20px;color:var(--green)}
 .poster .purl{font-size:11px;color:var(--muted);word-break:break-all;margin-top:10px}
+.poster .fpoints{text-align:right;margin:16px auto 0;padding-inline-start:20px;max-width:320px;line-height:1.9}
 .poster .pfoot{margin-top:14px;color:var(--goldText);font-weight:600}
 @media print{body > *:not(main){display:none!important}main > *:not(.posterwrap){display:none!important}.noprint{display:none!important}.poster{border-width:4px;max-width:none;break-inside:avoid}}
 .hero .herolabel{font-size:14px;margin:4px 0 0;color:#D3E0D9}
@@ -513,6 +514,7 @@ function render(path, params) {
     case 'request': return requestPage(arg, params);
     case 'explore': return explorePage();
     case 'poster': return posterPage(Number(arg));
+    case 'flyer': return flyerPage();
     case 'about': return aboutPage();
     case 'join-shops': return joinShopsPage();
     case 'join-providers': return joinProvidersPage();
@@ -958,6 +960,47 @@ function posterPage(id) {
     <p class="note noprint">من جوالك: اضغط «اطبع الملصق» ثم اختر الطباعة أو الحفظ كملف PDF.</p></div>`];
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-print]')) window.print(); });
+/* ---------- عدة التسويق: رسائل جاهزة يرسلها المدير بنفسه، وفلاير للمحلات ---------- */
+const KIT_MSGS = () => [
+  ['لأصحاب المحلات', `السلام عليكم،
+معك فريق مركاز، منصة عُمانية تجمع محلات ولايتك في مكان واحد.
+لما زبون يدور على شي تبيعه، يلقاك في مركاز ويراسلك مباشرة، ويوصلك طلب «وين أحصل؟» لو أحد يسأل عن منتج عندك.
+تسجيل المحل ياخذ دقيقة: الاسم والنشاط والرقم والولاية.
+وأول 30 محل ياخذون شارة «محل مؤسس» على صفحتهم.
+سجّل محلك من هنا:
+${appLink('join-shops')}`],
+  ['للفنيين ومقدمي الخدمات', `السلام عليكم،
+معك فريق مركاز. إذا تشتغل في الصيانة أو الخدمات المنزلية، مركاز يوصلك طلبات الزبائن في مناطقك، وترسل عرض سعرك وموعدك بنفسك.
+تقييماتك تجي بس من الزبائن اللي خلصت شغلهم.
+سجّل خدمتك من هنا:
+${appLink('join-providers')}`],
+  ['للزبائن', `تدور على قطعة أو منتج وما لقيته؟
+في مركاز تكتب اللي تبيه، ومحلات ولايتك ترد عليك. وتلقى فنيين للصيانة وتقارن عروضهم قبل ما تختار.
+جرّبه من هنا:
+${appLink('about')}`]];
+function kitTab() {
+  const msg = ([title, text], i) => `<div class="card stack" data-sharebar><h2 class="sub">رسالة ${title}</h2>
+    <textarea readonly rows="9" aria-label="نص رسالة ${title}">${esc(text)}</textarea>
+    <div class="row tight"><button type="button" class="btn" data-copy="${esc(text)}" data-done="نُسخت الرسالة.">نسخ الرسالة</button>
+    <a class="btn alt" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">افتح في واتساب</a></div><p class="note" role="status" hidden></p></div>`;
+  return '<p class="note">رسائل جاهزة ترسلها أنت لمن تختار من واتساب. «افتح في واتساب» يفتح الرسالة وتختار أنت لمن ترسلها. عدّل النص كما تحب قبل الإرسال.</p>'
+    + KIT_MSGS().map(msg).join('')
+    + box(`<h2 class="sub">فلاير للمحلات</h2><p class="muted">صفحة تطبعها أو تحفظها PDF وتعطيها لأصحاب المحلات، فيها مزايا مركاز وكود يفتح صفحة التسجيل.</p><a class="btn" href="#/flyer">افتح الفلاير</a>`);
+}
+function flyerPage() {
+  if (CONFIGURED && !(user && isStaff())) return user ? denied() : ['فلاير مركاز', page('فلاير مركاز', 'سجّل الدخول بحساب الإدارة.', '<a class="btn" href="#/login">تسجيل الدخول</a>')];
+  const url = appLink('join-shops');
+  setTimeout(() => fillPoster(url), 0);
+  return ['فلاير مركاز للمحلات', `<div class="wrap page posterwrap"><h1 tabindex="-1" class="noprint">فلاير مركاز للمحلات</h1>
+    <p class="lead noprint">اطبعه أو احفظه PDF، وعطه لأصحاب المحلات وأنت تزورهم.</p>
+    <div class="poster flyer"><img src="icons/icon-192.png" alt="" width="64" height="64"><p class="pname">خلّ محلك أقرب لعملائك</p><p class="pcat">مِرْكَاز · منصة عُمانية لمحلات ولايتك</p>
+      <ul class="fpoints"><li>صفحة لمحلك فيها منتجاتك وصورك ورقمك</li><li>الزبون يدور على شي تبيعه، فيلقاك ويراسلك</li><li>توصلك طلبات «وين أحصل؟» المناسبة لنشاطك</li><li>أول 30 محل ياخذون شارة «محل مؤسس»</li></ul>
+      <div class="pqr" id="pqr" role="img" aria-label="رمز QR لصفحة تسجيل المحلات في مركاز"></div>
+      <p class="pcall">امسح الكود وسجّل محلك في دقيقة</p>
+      <p class="purl" dir="ltr">${url}</p><p class="pfoot">مِرْكَاز · وجهتك لكل احتياج</p></div>
+    <div class="row noprint gap-top"><button class="btn" type="button" data-print>اطبع الفلاير</button><a class="btn alt" href="#/admin/kit">رجوع لعدة التسويق</a></div></div>`];
+}
+
 
 /* ============ دليل المحلات ============ */
 const OTHER_SHOPS_CATEGORY = 'محلات أخرى';
@@ -2450,7 +2493,7 @@ function adminMenu() {
   const pending = DATA.shops.filter(s => PENDING.includes(stage('shop', s))).length + DATA.providers.filter(s => PENDING.includes(stage('provider', s))).length;
   const all = [
     ['الرئيسية', [['', 'ملخص المنصة', 0], ['whatsapp', 'تنبيهات واتساب', waPending()], ['search', 'بحث شامل', 0], ['support', 'رسائل الدعم', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, true], ['platform', 'حالة المنصة', 0, true]]],
-    ['التسويق', [['campaigns', 'الحملات', 0], ['marketing', 'مؤشرات التسويق', 0]]],
+    ['التسويق', [['campaigns', 'الحملات', 0], ['marketing', 'مؤشرات التسويق', 0], ['kit', 'عدة التسويق', 0]]],
     ['الإطلاق التجريبي', [['launch', 'مؤشرات الإطلاق', 0], ['areas', 'مناطق الإطلاق', 0, true], ['feedback', 'الملاحظات', feedbackRows().filter(m => m.status === 'open').length]]],
     ['الأعضاء', [['users', 'المستخدمون', 0], ['review', 'طلبات التسجيل', pending], ['shops', 'دليل المحلات', 0], ['providers', 'مقدمو الخدمة', 0], ['categories', 'تصنيفات المحلات', 0, true]]],
     ['الخدمات والمنتجات', [['requests', 'طلبات الصيانة', 0], ['services', 'تصنيفات الخدمات', 0, true], ['products', 'المنتجات', DATA.products.filter(p => productState(p) === 'pending').length], ['pcats', 'تصنيفات المنتجات', 0, true], ['finds', 'طلبات «وين أحصل؟»', 0]]],
@@ -2458,7 +2501,7 @@ function adminMenu() {
   ];
   return all.map(([title, items]) => [title, items.filter(i => !i[3] || isAdmin()).map(([k, t, c]) => ({key:k, label:t, badge:n(c)}))]);
 }
-const ADMIN_BODY = () => ({'':overviewTab, whatsapp:waTab, users:usersTab, review:reviewTab, shops:shopsTab, providers:providersTab, requests:requestsTab, services:adminServicesTab, products:productsTab, pcats:adminPcatsTab, finds:findsTab,
+const ADMIN_BODY = () => ({'':overviewTab, whatsapp:waTab, kit:kitTab, users:usersTab, review:reviewTab, shops:shopsTab, providers:providersTab, requests:requestsTab, services:adminServicesTab, products:productsTab, pcats:adminPcatsTab, finds:findsTab,
   reviews:reviewsTab, reports:reportsTab, ads:adsTab, notify:notifyTab, log:logTab, categories:categoriesTab, support:supportTab, platform:platformTab, launch:launchTab, areas:areasTab, feedback:feedbackTab, review:() => ownerlessConsent() + reviewTab(), campaigns:campaignsTab, marketing:marketingTab, search:searchTab, export:exportTab});
 const categoriesTab = () => form('addcategory', input('اسم تصنيف جديد', 'name', '', 'required minlength="2" maxlength="40"') + input('الترتيب', 'sort', '100', 'type="number" min="0" max="998"'), 'إضافة التصنيف')
   + catList().map(c => `<div class="card" data-category="${c.id}"><form class="stack" data-live="editcategory">${hidden('id', c.id)}${input('الاسم', 'name', c.name, `required minlength="2" maxlength="40"${c.is_other ? ' readonly' : ''}`)}${input('الترتيب', 'sort', c.sort, 'type="number" min="0" max="999"')}<p class="muted">${DATA.shops.filter(s => s.category_id === c.id).length} من المحلات</p><div class="row"><button class="btn alt" type="submit">حفظ</button>${c.is_other ? '<span class="muted">تصنيف أساسي لا يُحذف</span>' : actBtn('delcat', 'حذف (تنتقل محلاته إلى «محلات أخرى»)', {id:c.id}, 'btn alt')}</div><p class="note" role="status" hidden></p></form></div>`).join('');
@@ -2913,7 +2956,7 @@ function launchPage() {
     <h2 class="sub">شارك في التجربة</h2><div class="grid">${join}</div>
     <h2 class="sub">رأيك يغيّر المنصة</h2><p>أرسل اقتراحًا، أو بلّغ عن مشكلة أو معلومة غير صحيحة.</p><div class="row"><a class="btn alt" href="#/feedback">أرسل ملاحظتك</a><a class="btn alt" href="#/privacy">كيف نحمي بياناتك</a></div>`)];
 }
-const pilotStrip = () => !activeAreas().length ? '' : `<div class="promo"><div><h2>مركاز يبدأ من هنا</h2><p>تجربة في: ${areaNames(activeAreas())}. بعض الخدمات قد تكون محدودة.</p></div><a class="btn gold" href="#/launch">جرّب خدمات منطقتك</a></div>`;
+const pilotStrip = () => !activeAreas().length ? '' : `<div class="promo"><div><h2>مركاز يبدأ من هنا</h2><p>${activeAreas().length > 6 ? `التجربة مفتوحة في ${activeAreas().length} ولاية.` : `تجربة في: ${areaNames(activeAreas())}.`} بعض الخدمات قد تكون محدودة.</p></div><a class="btn gold" href="#/launch">جرّب خدمات منطقتك</a></div>`;
 
 /* ---------- الملاحظات ---------- */
 function feedbackPage() {
@@ -3055,7 +3098,7 @@ document.addEventListener('click', async e => {
   if (s) { try { await navigator.share({title:'مركاز', text:s.dataset.text, url:s.dataset.share}); } catch (err) { /* أغلق المستخدم نافذة المشاركة */ } return; }
   const c = e.target.closest('[data-copy]'); if (!c) return;
   const note = c.closest('[data-sharebar]').querySelector('[role=status]');
-  try { await navigator.clipboard.writeText(c.dataset.copy); note.textContent = 'نُسخ الرابط.'; }
+  try { await navigator.clipboard.writeText(c.dataset.copy); note.textContent = c.dataset.done || 'نُسخ الرابط.'; }
   catch (err) { note.innerHTML = `انسخ الرابط يدويًا: <bdi dir="ltr" class="copyme">${esc(c.dataset.copy)}</bdi>`; }
   note.hidden = false;
 });
