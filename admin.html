@@ -65,6 +65,18 @@ nav.main a{padding:12px}
 .hero p{color:#D3E0D9;font-size:18px;max-width:520px;margin-block:18px 28px}
 .row{display:flex;flex-wrap:wrap;gap:12px}
 .hero svg{width:100%;height:auto}
+.poster{background:#fff;border:3px solid var(--green);border-radius:24px;max-width:420px;margin:0 auto;padding:28px 24px;text-align:center;color:var(--ink)}
+.poster .pname{font:800 28px Alexandria,'IBM Plex Sans Arabic',sans-serif;color:var(--green);margin-top:12px;line-height:1.4}
+.poster .pcat{color:var(--muted)}
+.poster .pqr{width:240px;max-width:80%;margin:18px auto;min-height:120px}
+.poster .pqr svg{width:100%;height:auto;display:block}
+.poster .pcall{font-weight:700;font-size:20px;color:var(--green)}
+.poster .purl{font-size:11px;color:var(--muted);word-break:break-all;margin-top:10px}
+.poster .pfoot{margin-top:14px;color:var(--goldText);font-weight:600}
+@media print{body > *:not(main){display:none!important}main > *:not(.posterwrap){display:none!important}.noprint{display:none!important}.poster{border-width:4px;max-width:none;break-inside:avoid}}
+.hero .herolabel{font-size:14px;margin:4px 0 0;color:#D3E0D9}
+.hero .chips .chip{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28);color:#fff;min-height:40px}
+.hero .chips.heroterms .chip{background:rgba(201,169,97,.16);border-color:rgba(201,169,97,.55);color:#F3E7C6}
 @media(max-width:820px){.hero .wrap{grid-template-columns:1fr;padding-block:36px 84px;gap:24px}}
 /* search */
 .search{position:relative;z-index:5;background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px;margin-top:-56px;box-shadow:0 18px 40px -18px rgba(15,61,46,.35)}
@@ -444,11 +456,15 @@ const HERO_ART = `<svg viewBox="0 0 460 320" role="img" aria-label="رسم لح�
 <g stroke="#7FB596" stroke-width="7" fill="none" stroke-linecap="round"><path d="M420 158q-30-22-52 4M420 158q28-24 40 8M420 158q-12-34-40-30M420 158q14-34 36-26M420 158q-6 6-18 34"/></g>
 <rect y="268" width="460" height="52" fill="#C9A961" opacity=".25"/></svg>`;
 
+/* اختصارات أعلى الصفحة الرئيسية: أكثر ما يُبحث عنه، وأقسام مركاز بلمسة */
+const heroTerms = () => (CONFIGURED ? (DATA.popular || []).map(x => x.term) : ['فلتر مكيف', 'خلاط مغسلة', 'شاحن جوال']).filter(Boolean).slice(0, 5);
+const heroLinks = () => `${heroTerms().length ? `<p class="herolabel">يبحثون الحين عن:</p><div class="chips heroterms" aria-label="عمليات بحث شائعة">${heroTerms().map(t => `<a class="chip" href="#/find?q=${encodeURIComponent(unesc(t))}">${t}</a>`).join('')}</div>` : ''}
+  <div class="chips herolinks"><a class="chip" href="#/find">وين أحصل؟</a><a class="chip" href="#/stores">المحلات</a><a class="chip" href="#/maintenance">صيانة المنزل</a><a class="chip" href="#/add-shop">أضف محلك</a></div>`;
 const home = () => `
 <div class="hero"><div class="wrap">
   <div><h1>كل احتياجاتك في مكان واحد</h1>
     <p>اكتشف المحلات القريبة منك، واطلب الخدمات المنزلية، وابحث عن المنتجات بسهولة عبر مركاز.</p>
-    <div class="row"><button class="btn gold" type="button" data-scroll="search" data-focus>ابدأ البحث</button><button class="btn ghost" type="button" data-scroll="sections">استكشف الخدمات</button></div></div>
+    ${heroLinks()}</div>
   <div>${HERO_ART}</div></div></div>
 <div class="wrap">
   ${searchBox()}
@@ -488,6 +504,7 @@ function render(path, params) {
     case 'shop': return shopPage(Number(arg));
     case 'request': return requestPage(arg, params);
     case 'explore': return explorePage();
+    case 'poster': return posterPage(Number(arg));
     case 'about': return aboutPage();
     case 'join-shops': return joinShopsPage();
     case 'join-providers': return joinProvidersPage();
@@ -899,6 +916,41 @@ document.addEventListener('change', async e => {
 /* رابط المشاركة من نوع ‎#join-shops‎ يفتح صفحته */
 if (/^#[a-z][a-z-]*$/.test(location.hash) && SHARE_NAMES.includes(location.hash.slice(1))) { try { history.replaceState(null, '', '#/' + location.hash.slice(1)); } catch (x) { /* لا شيء */ } }
 
+/* ---------- ملصق QR للمحل: يطبعه صاحب المحل ويلصقه عند الباب أو الكاشير ---------- */
+const shopUrl = id => (SITE_URL ? siteBase() : location.href.split('#')[0].split('?')[0].replace(/admin\.html$/, '')) + '#/shop/' + id;
+let qrLib = null;
+const loadQr = () => qrLib || (qrLib = new Promise((ok, no) => {
+  if (window.qrcode) return ok(window.qrcode);
+  const t = document.createElement('script'); t.src = 'vendor/qrcode.js';
+  t.onload = () => window.qrcode ? ok(window.qrcode) : no(new Error('qr'));
+  t.onerror = () => { qrLib = null; no(new Error('qr')); };
+  document.head.append(t);
+}));
+function fillPoster(url) {
+  const el = document.getElementById('pqr'); if (!el) return;
+  loadQr().then(q => { const c = q(0, 'M'); c.addData(url); c.make(); el.innerHTML = c.createSvgTag({cellSize:8, margin:2, scalable:true}); })
+    .catch(() => { el.innerHTML = '<p class="note">تعذّر تجهيز رمز QR. تأكد من الإنترنت ثم حدّث الصفحة.</p>'; });
+}
+function posterPage(id) {
+  const row = CONFIGURED ? DATA.shops.find(x => x.id === id) : null;
+  const s = CONFIGURED ? row && toModel(row) : SHOPS.find(x => x.id === id);
+  if (!s) return CONFIGURED && !ready ? ['ملصق المحل', page('ملصق المحل', 'جارٍ التحميل…', '')] : ['الصفحة غير موجودة', page('الصفحة غير موجودة', 'هذا المحل غير متاح.', '<a class="btn" href="#/stores">دليل المحلات</a>')];
+  if (CONFIGURED && !user) return ['ملصق المحل', page('ملصق المحل', 'سجّل الدخول بحساب المحل لتطبع ملصقه.', '<a class="btn" href="#/login">تسجيل الدخول</a>')];
+  if (CONFIGURED && !(s.owner_id === user.id || isStaff())) return denied();
+  if (CONFIGURED && s.status !== 'approved') return ['ملصق المحل', page('ملصق المحل', 'الملصق متاح بعد اعتماد المحل ونشره.', `<a class="btn alt" href="#/shop/${s.id}">رجوع للمحل</a>`)];
+  const url = shopUrl(s.id);
+  setTimeout(() => fillPoster(url), 0);
+  return ['ملصق QR للمحل', `<div class="wrap page posterwrap"><h1 tabindex="-1" class="noprint">ملصق QR للمحل</h1>
+    <p class="lead noprint">اطبعه والصقه عند باب المحل أو الكاشير، فيمسحه الزبون ويوصل لصفحة محلك على مركاز.</p>
+    <div class="poster"><img src="icons/icon-192.png" alt="" width="64" height="64"><p class="pname">${s.name}</p><p class="pcat">${[s.cat, s.w].filter(Boolean).join(' · ')}</p>
+      <div class="pqr" id="pqr" role="img" aria-label="رمز QR لصفحة المحل على مركاز"></div>
+      <p class="pcall">امسح الكود بكاميرا جوالك</p><p class="psub">تشوف منتجاتنا وتراسلنا على مركاز</p>
+      <p class="purl" dir="ltr">${url}</p><p class="pfoot">مِرْكَاز · وجهتك لكل احتياج</p></div>
+    <div class="row noprint gap-top"><button class="btn" type="button" data-print>اطبع الملصق</button><a class="btn alt" href="#/shop/${s.id}">رجوع للمحل</a></div>
+    <p class="note noprint">من جوالك: اضغط «اطبع الملصق» ثم اختر الطباعة أو الحفظ كملف PDF.</p></div>`];
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-print]')) window.print(); });
+
 /* ============ دليل المحلات ============ */
 const OTHER_SHOPS_CATEGORY = 'محلات أخرى';
 const DAY_MS = 864e5;
@@ -1068,6 +1120,7 @@ function shopPage(id) {
     <div class="shophead">${picture(s.logo_path, 'شعار ' + s.name, 'avatar')}<div class="row tight">${verifiedBadge(s)}${foundingBadge(s)}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div></div>
     <div class="row">${s.phone ? `<a class="btn" href="${telHref(s.phone)}">اتصل بالمحل</a>` : ''}
       ${live && hasLocation(s) ? `<a class="btn alt" href="${directionsUrl(s)}" target="_blank" rel="noopener noreferrer">افتح الموقع على الخريطة</a>` : ''}
+      ${live && published && user && (mine || isStaff()) ? `<a class="btn alt" href="#/poster/${s.id}">ملصق QR للمحل</a>` : ''}
       ${live && published ? actBtn('fav', DATA.favorites.includes(s.id) ? 'إزالة من المفضلة' : 'أضف إلى المفضلة', {id:s.id}, 'btn alt') : ''}</div>
     ${block('عن المحل', s.description && `<p>${s.description}</p>`)}
     ${box(`<h2 class="sub">معلومات المحل</h2><p class="item"><span>التصنيف</span><span>${s.cat}</span></p><p class="item"><span>الموقع</span><span>${[governorateOf(s.w), s.w, s.area].filter(Boolean).join('، ')}</span></p>${s.phone ? `<p class="item"><span>رقم التواصل</span><a href="${telHref(s.phone)}"><bdi dir="ltr">${s.phone}</bdi></a></p>` : ''}${s.hours ? `<p class="item"><span>أوقات العمل</span><span>${s.hours}</span></p>` : ''}`)}

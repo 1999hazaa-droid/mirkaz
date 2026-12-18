@@ -76,8 +76,10 @@ async function migrate() {
   const done = new Set((await pg.query('select id from demo_auth.migrations')).rows.map(r => r.id));
   for (const m of SQL_MIGRATIONS) {
     if (done.has(m.id)) continue;
-    await pg.exec(m.sql);
-    await pg.query('insert into demo_auth.migrations (id) values ($1)', [m.id]);
+    try {
+      await pg.exec(m.sql);
+      await pg.query('insert into demo_auth.migrations (id) values ($1)', [m.id]);
+    } catch (e) { console.warn('تعذّر تطبيق التحديث ' + m.id + ':', e.message); try { await pg.exec('rollback'); } catch (x) { /* لا شيء */ } }
   }
   await pg.exec("reset role; select set_config('test.uid', '', false)");
 }
