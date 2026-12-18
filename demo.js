@@ -1,7 +1,9 @@
 /* نسخة التجربة: قاعدة بيانات Postgres تعمل داخل المتصفح (PGlite) بنفس مخطط المنصة وصلاحياته.
    لا يوجد خادم، ولا تُرسل أي بيانات لأي جهة. */
 import { PGlite } from './pg/index.js';
-import { SQL_MOCK, SQL_SCHEMA, SQL_SEED, VERSION } from './sql.js';
+import * as SQL from './sql.js';
+const { SQL_MOCK, SQL_SCHEMA, SQL_SEED, VERSION } = SQL;
+const SQL_MIGRATIONS = SQL.SQL_MIGRATIONS || [];  /* نسخة قديمة مخزّنة من sql.js لا توقف التشغيل */
 
 const NAME = 'mirkaz-demo-' + VERSION;
 const EXTRA = `
@@ -11,7 +13,7 @@ create table demo_auth.files (bucket text, name text, data text not null, primar
 create table demo_auth.ready (ok boolean);
 `;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAA8/Lv///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
-let pg = null, uid = null, persistent = false;
+let pg = null, uid = null, persistent = false, parts = null;
 const files = new Map();
 const keep = {
   get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -39,7 +41,7 @@ export async function boot(progress = () => {}) {
   const get = async f => { const r = await fetch(new URL('./pg/' + f, import.meta.url)); if (!r.ok) throw new Error('تعذّر تحميل ' + f); return r.arrayBuffer(); };
   const [wasmBytes, fsBytes] = await Promise.all([get('postgres.wasm'), get('postgres.data')]);
   progress('تشغيل قاعدة البيانات…');
-  const parts = { wasm: await WebAssembly.compile(wasmBytes), fs: new Blob([fsBytes]) };
+  parts = { wasm: await WebAssembly.compile(wasmBytes), fs: new Blob([fsBytes]) };
   let ready = false;
   try {
     pg = await Promise.race([open('idb://' + NAME, parts), wait(20000)]);
@@ -61,9 +63,44 @@ export async function boot(progress = () => {}) {
     uid = keep.get(NAME + '-uid') || null;
     if (uid && !(await pg.query('select 1 from auth.users where id = $1', [uid])).rows.length) setUid(null);
   }
+  progress('تحديث قاعدة التجربة…');
+  await migrate();
   for (const f of (await pg.query('select * from demo_auth.files')).rows) files.set(f.bucket + '/' + f.name, f.data);
   window.supabase = { createClient: () => client };
   return { persistent };
+}
+
+/* تحديثات المخطط تُطبَّق مرة واحدة لكل قاعدة، فتبقى بيانات التجربة كما هي */
+async function migrate() {
+  await pg.exec('create table if not exists demo_auth.migrations (id text primary key, at timestamptz not null default now())');
+  const done = new Set((await pg.query('select id from demo_auth.migrations')).rows.map(r => r.id));
+  for (const m of SQL_MIGRATIONS) {
+    if (done.has(m.id)) continue;
+    await pg.exec(m.sql);
+    await pg.query('insert into demo_auth.migrations (id) values ($1)', [m.id]);
+  }
+  await pg.exec("reset role; select set_config('test.uid', '', false)");
+}
+
+/* ---------- نسخة احتياطية: ملف واحد فيه كل بيانات التجربة وصورها ---------- */
+export async function backup() {
+  const blob = await pg.dumpDataDir('gzip');
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+  return new File([blob], `mirkaz-backup-${day}.tar.gz`, { type: 'application/gzip' });
+}
+export async function restore(file) {
+  // نتحقق من الملف في ذاكرة مؤقتة قبل أن نلمس البيانات الحالية
+  const test = await new PGlite({ wasmModule: parts.wasm, fsBundle: parts.fs, loadDataDir: file });
+  await test.waitReady;
+  const ok = await isReady(test);
+  await test.close();
+  if (!ok) throw new Error('الملف ليس نسخة احتياطية من مركاز');
+  setUid(null);
+  try { await pg.close(); } catch (e) { /* لا شيء */ }
+  await drop('/pglite/' + NAME);
+  const fresh = new PGlite({ dataDir: 'idb://' + NAME, relaxedDurability: true, wasmModule: parts.wasm, fsBundle: parts.fs, loadDataDir: file });
+  await fresh.waitReady;
+  await fresh.close();
 }
 
 export async function reset() {

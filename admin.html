@@ -121,6 +121,7 @@ header .btn.ghost{color:#fff}
 label.check input{width:22px;min-height:22px;height:22px;accent-color:var(--green);flex:none}
 fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 14px}legend{font-weight:600}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
 .badge{display:inline-block;font:600 12px 'IBM Plex Sans Arabic',sans-serif;background:var(--gold);color:#12261D;border-radius:999px;padding:2px 10px}
+.badge.founding{background:var(--green);color:#F3E7C6;border:1px solid var(--gold)}
 .avatar{width:84px;height:84px;border-radius:16px;object-fit:cover}.cover{width:100%;max-height:220px;border-radius:16px;object-fit:cover}
 .row.tight{gap:8px;align-items:center}.gap{margin-bottom:14px}.gap-top{margin-top:14px}
 .search.flat{margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
@@ -277,8 +278,10 @@ header{padding-top:env(safe-area-inset-top)}
     <option value="">زائر</option><option value="customer">عميل</option><option value="merchant">صاحب محل</option>
     <option value="provider">مقدم خدمة</option><option value="supervisor">مشرف</option><option value="admin">مدير المنصة</option><option value="own" hidden>حسابك الجديد</option>
   </select></label>
+  <button type="button" id="demobackup" disabled>نسخة احتياطية</button>
+  <button type="button" id="demorestore" disabled>استرجاع نسخة</button><input type="file" id="demofile" accept=".gz,.tgz,application/gzip,application/x-gzip" hidden>
   <button type="button" id="demoreset" disabled>إعادة من البداية</button>
-  <small id="demonote">ما تضيفه يبقى في متصفحك فقط ولا يراه غيرك. لا تدخل بيانات حقيقية. صور الخرائط لا تظهر هنا.</small>
+  <small id="demonote">ما تضيفه يبقى في متصفحك فقط ولا يراه غيرك. احفظ «نسخة احتياطية» قبل مسح المتصفح أو تغيير الجوال. لا تدخل بيانات حقيقية. صور الخرائط لا تظهر هنا.</small>
 </div></aside>
 <div id="demoload" role="status">جارٍ التحميل…</div>
 <div id="splash" role="status" aria-label="جارٍ تحميل مركاز"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 21c-3.5-4.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3.5 6.500-7 11z" fill="#fff" transform="rotate(0 24 24)"/><path d="M24 21c-3.5-4.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3.5 6.500-7 11z" fill="#fff" transform="rotate(90 24 24)"/><path d="M24 21c-3.5-4.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3.5 6.500-7 11z" fill="#fff" transform="rotate(180 24 24)"/><path d="M24 21c-3.5-4.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3.5 6.500-7 11z" fill="#fff" transform="rotate(270 24 24)"/><circle cx="24" cy="24" r="3.4" fill="#C9A961"/></svg><div><b>مِرْكَاز</b><small>MIRKAZ</small></div><em>وجهتك لكل احتياج.</em><i aria-hidden="true"></i></div>
@@ -527,6 +530,7 @@ const money = n => n == null ? null : Number(n).toFixed(3) + ' ر.ع';
 const day = d => d ? new Date(d).toLocaleString('ar-OM', {dateStyle:'medium', timeStyle:'short'}) : 'غير محدد';
 const serviceName = id => (SERVICES.find(s => s.id === id) || {name:id}).name;
 const verifiedBadge = x => x.verified && x.status === 'approved' ? '<span class="badge">✓ موثّق</span>' : '';
+const foundingBadge = x => x.founding && x.status === 'approved' ? '<span class="badge founding" title="من أوائل المحلات المنضمة إلى مركاز">محل مؤسس</span>' : '';
 const imageUrl = path => path && db ? db.storage.from('media').getPublicUrl(path).data.publicUrl : '';
 const picture = (path, alt, cls) => path ? `<img class="${cls}" src="${imageUrl(path)}" alt="${alt}" loading="lazy">` : '';
 
@@ -591,7 +595,7 @@ async function loadData() {
     if (!profile) { await db.auth.signOut(); user = null; }
   }
   const get = async (table, cols = '*') => clean(await fetchAll(() => db.from(table).select(cols).order('id', {ascending:false})));
-  const D = {favorites:[], areas:[], launchStats:[], campaigns:[], mkt:null, convs:[], unreadMessages:0, requests:[], quotes:[], notifications:[], shopPrivate:[], reports:[], visits:[], moderation:[], users:[], log:[], stats:{}, recent:[], support:[], requestPrivate:[], requestPhotos:[], productFavorites:[], shopCats:[], stock:[], finds:[], findReplies:[]};
+  const D = {waAlerts:[], favorites:[], areas:[], launchStats:[], campaigns:[], mkt:null, convs:[], unreadMessages:0, requests:[], quotes:[], notifications:[], shopPrivate:[], reports:[], visits:[], moderation:[], users:[], log:[], stats:{}, recent:[], support:[], requestPrivate:[], requestPhotos:[], productFavorites:[], shopCats:[], stock:[], finds:[], findReplies:[]};
   const all = async (table, cols = '*') => clean(await fetchAll(() => db.from(table).select(cols)));
   const into = async (jobs) => { const keys = Object.keys(jobs), values = await Promise.all(Object.values(jobs)); keys.forEach((k, i) => D[k] = values[i]); };
   const publicData = into({categories:all('categories'), photos:get('shop_photos'), shopReviews:get('shop_reviews', 'id,shop_id,rating,comment,hidden,created_at'),
@@ -607,7 +611,7 @@ async function loadData() {
       shopCats:all('shop_product_categories'), stock:all('product_stock'), support:get('support_messages'), moderation:all('moderation'),
       productFavorites:db.from('product_favorites').select('product_id').then(r => must(r).map(f => f.product_id)),
       favorites:db.from('favorites').select('shop_id').then(r => must(r).map(f => f.shop_id))});
-    if (isStaff()) await into({campaigns:get('campaigns'),
+    if (isStaff()) await into({campaigns:get('campaigns'), waAlerts:db.rpc('staff_wa_alerts').then(r => r.error ? [] : clean(r.data || [])),  /* لا تتعطل اللوحة قبل تطبيق تحديث القاعدة */
       mkt:db.rpc('marketing_stats', {p_days:mktDays ? Number(mktDays) : null}).then(r => { const d = must(r); return Array.isArray(d) ? d[0] : d; }),
       launchStats:db.rpc('launch_stats', {p_days:launchDays ? Number(launchDays) : null}).then(r => clean(must(r) || [])),
       users:fetchAll(() => db.rpc('staff_users')).then(clean),
@@ -845,7 +849,7 @@ async function startLive() {
     db = window.supabase.createClient();
     await reload();
     syncDemo(); demoSay('');
-    $('#demorole').disabled = false; $('#demoreset').disabled = false;
+    $('#demorole').disabled = false; $('#demoreset').disabled = false; $('#demobackup').disabled = false; $('#demorestore').disabled = false;
     if (!persistent) $('#demonote').textContent = 'متصفحك لا يحفظ البيانات هنا، فتختفي عند إغلاق الصفحة.';
   } catch (e) {
     console.error(e);
@@ -870,6 +874,27 @@ document.addEventListener('click', async e => {
   b.disabled = true; await demoApi.reset();
   try { localStorage.removeItem('mirkaz-src'); sessionStorage.clear(); } catch (x) { /* التخزين غير متاح */ }
   location.hash = ''; location.reload();
+});
+/* نسخة احتياطية واسترجاع: البيانات في متصفحك فقط، فاحفظ نسخة قبل مسح المتصفح أو تغيير الجوال */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#demobackup'); if (!b || !demoApi) return;
+  b.disabled = true; demoSay('تجهيز النسخة الاحتياطية…');
+  try {
+    const file = await demoApi.backup();
+    if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title:'نسخة مركاز الاحتياطية'}).catch(() => {});
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+    demoSay('');
+  } catch (err) { console.error(err); demoSay('تعذّر تجهيز النسخة الاحتياطية: ' + err.message, true); }
+  finally { b.disabled = false; }
+});
+document.addEventListener('click', e => { if (e.target.closest('#demorestore') && demoApi) $('#demofile').click(); });
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'demofile' || !demoApi) return;
+  const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (!confirm('الاسترجاع يستبدل كل بيانات التجربة الحالية بالنسخة المختارة. تكمل؟')) return;
+  demoSay('استرجاع النسخة…');
+  try { await demoApi.restore(file); location.hash = ''; location.reload(); }
+  catch (err) { console.error(err); demoSay('تعذّر الاسترجاع: ' + err.message, true); }
 });
 /* رابط المشاركة من نوع ‎#join-shops‎ يفتح صفحته */
 if (/^#[a-z][a-z-]*$/.test(location.hash) && SHARE_NAMES.includes(location.hash.slice(1))) { try { history.replaceState(null, '', '#/' + location.hash.slice(1)); } catch (x) { /* لا شيء */ } }
@@ -900,7 +925,7 @@ const shopVisual = s => s.cover ? picture(s.cover, 'صورة ' + s.name, 'fill')
 
 function shopCard(s) {
   return `<article class="card shopcard"><div class="shopimg">${shopVisual(s)}</div>
-    <div class="row tight">${demoTag()}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div>
+    <div class="row tight">${demoTag()}${foundingBadge(s)}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div>
     <div class="shophead">${picture(s.logo_path, 'شعار ' + s.name, 'logo-sm')}<h3>${s.name} ${verifiedBadge(s)}</h3></div>
     <p class="muted">${s.cat}</p><p class="muted">${[s.w, s.area].filter(Boolean).join('، ')}</p>
     ${s.description ? `<p class="clamp">${s.description}</p>` : ''}${s.rating ? `<p class="muted">${stars(s)}</p>` : ''}
@@ -1040,7 +1065,7 @@ function shopPage(id) {
     ${published ? '' : `<p class="note">معاينة خاصة: هذا المحل غير منشور (${ACCOUNT_STATUS[s.status]}).</p>`}
     ${live ? '' : '<p class="note">محل تجريبي للعرض فقط، وليس محلًا فعليًا معتمدًا. التقييم والبلاغات والمفضلة تعمل بعد ربط قاعدة البيانات.</p>'}
     ${s.cover || !live ? `<div class="shopimg big">${shopVisual(s)}</div>` : ''}
-    <div class="shophead">${picture(s.logo_path, 'شعار ' + s.name, 'avatar')}<div class="row tight">${verifiedBadge(s)}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div></div>
+    <div class="shophead">${picture(s.logo_path, 'شعار ' + s.name, 'avatar')}<div class="row tight">${verifiedBadge(s)}${foundingBadge(s)}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div></div>
     <div class="row">${s.phone ? `<a class="btn" href="${telHref(s.phone)}">اتصل بالمحل</a>` : ''}
       ${live && hasLocation(s) ? `<a class="btn alt" href="${directionsUrl(s)}" target="_blank" rel="noopener noreferrer">افتح الموقع على الخريطة</a>` : ''}
       ${live && published ? actBtn('fav', DATA.favorites.includes(s.id) ? 'إزالة من المفضلة' : 'أضف إلى المفضلة', {id:s.id}, 'btn alt') : ''}</div>
@@ -1198,6 +1223,7 @@ const DIR_ACTS = {
   delcat: async d => must(await db.rpc('admin_delete_category', {p_id:Number(d.id)})),
   clearimg: async d => { must(await db.rpc('admin_clear_image', {p_shop:Number(d.id), p_kind:d.kind})); await removeFile(d.path); },
   feature: async d => must(await db.rpc('admin_set_featured', {p_shop:Number(d.id), p_value:d.v === 'true'})),
+  founding: async d => must(await db.rpc('admin_set_founding', {p_shop:Number(d.id), p_value:d.v === 'true'})),
   location: async d => must(await db.rpc('admin_confirm_location', {p_shop:Number(d.id), p_value:d.v === 'true'})),
   hidereview: async d => must(await db.rpc('admin_hide_review', {p_id:Number(d.id), p_value:d.v === 'true'})),
   resolve: async d => must(await db.rpc('admin_resolve_report', {p_id:Number(d.id)}))
@@ -2054,7 +2080,7 @@ function shopEntry(s) {
     <details data-shop="${s.id}"><summary>إدارة المحتوى والصور</summary><div class="stack">${shopData(s)}${locationBlock(s)}
       ${isAdmin() ? `<form class="stack" data-live="saveshop">${hidden('id', s.id)}${adminShopFields(s)}<button class="btn alt" type="submit">حفظ تعديل الإدارة</button><p class="note" role="status" hidden></p></form>` : ''}
       ${imagesBlock(s)}${services}</div></details>
-    ${isAdmin() ? `<div class="row">${s.status === 'approved' ? actBtn('feature', s.featured ? 'إلغاء التمييز' : 'تمييز المحل', {id:s.id, v:!s.featured}, 'btn alt') : ''}${actBtn('listed', s.listed === false ? 'إظهار في الدليل والبحث' : 'إخفاء من الدليل والبحث', {id:s.id, v:s.listed === false}, 'btn alt')}</div>` : ''}
+    ${isAdmin() ? `<div class="row">${s.status === 'approved' ? actBtn('feature', s.featured ? 'إلغاء التمييز' : 'تمييز المحل', {id:s.id, v:!s.featured}, 'btn alt') : ''}${s.status === 'approved' ? actBtn('founding', s.founding ? 'إلغاء شارة محل مؤسس' : `منح شارة محل مؤسس (${DATA.shops.filter(x => x.founding).length} من 30)`, {id:s.id, v:!s.founding}, 'btn alt') : ''}${actBtn('listed', s.listed === false ? 'إظهار في الدليل والبحث' : 'إخفاء من الدليل والبحث', {id:s.id, v:s.listed === false}, 'btn alt')}</div>` : ''}
     ${decision('shop', s)}${isAdmin() ? adminReason('deleteshop', hidden('id', s.id), 'حذف المحل نهائيًا', 'سبب الحذف. يُحذف المحل ومنتجاته وصوره ولا يمكن استرجاعها', 'del' + s.id) : ''}</div>`;
 }
 function shopsTab() {
@@ -2236,6 +2262,7 @@ function actionQueue() {
     ['محلات تنتظر المراجعة', pend('shop'), '#/admin/review'], ['مقدمو خدمة ينتظرون المراجعة', pend('provider'), '#/admin/review'],
     ['منتجات تنتظر المراجعة', DATA.products.filter(p => productState(p) === 'pending').length, '#/admin/products'],
     ['بلاغات مفتوحة', DATA.reports.filter(r => r.status === 'open').length, '#/admin/reports'],
+    ['تنبيهات واتساب لم تُرسل للمحلات ومقدمي الخدمة', waPending(), '#/admin/whatsapp'],
     ['رسائل دعم مفتوحة', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, '#/admin/support'],
     ['ملاحظات تجريبية مفتوحة', feedbackRows().filter(m => m.status === 'open').length, '#/admin/feedback'],
     ['طلبات صيانة لم يصلها مقدم خدمة منذ أكثر من يوم', DATA.requests.filter(r => r.status === 'sent' && hoursAgo(r.created_at) > 24).length, '#/admin/requests'],
@@ -2264,6 +2291,34 @@ function overviewTab() {
     ${box(`<h2 class="sub">أحدث الأنشطة</h2>${DATA.recent.length ? DATA.recent.map(r => `<p class="item"><a href="${(ACTIVITY_LINK[r.kind] || (() => '#/admin'))(r)}">${r.kind}: ${r.label}</a><span class="muted">${day(r.at)}</span></p>`).join('') : '<p class="muted">لا يوجد نشاط بعد.</p>'}`)}
     <p class="muted">أرقام فعلية من قاعدة البيانات وقت التحميل. ${actBtn('refresh', 'تحديث', {}, 'btn alt')}</p>`;
 }
+
+/* ---------- تنبيهات واتساب (يدوية): الإشعارات داخل المنصة فقط، فتنبّه الإدارة المطابقين بنفسها ---------- */
+const waPending = () => (DATA.waAlerts || []).filter(a => !a.sent_at).length;
+const appBase = () => SITE_URL ? siteBase() : location.href.split('#')[0].split('?')[0].replace(/admin\.html$/, '');
+const waText = a => { const t = unesc(a.title), w = unesc(a.wilaya), n = unesc(a.recipient_name);
+  return a.kind === 'find'
+    ? `السلام عليكم ${n}،\nعميل في ${w} يدور على: ${t}.\nإذا متوفر عندك، ردّ عليه من مركاز:\n${appBase()}#/wanted/${a.item_id}\n\nفريق مركاز`
+    : `السلام عليكم ${n}،\nطلب ${t} جديد في ${w}.\nشوف التفاصيل وأرسل عرضك من مركاز:\n${appBase()}#/order/${a.item_id}\n\nفريق مركاز`; };
+const waHref = a => whatsapp(unesc(a.phone)) + '?text=' + encodeURIComponent(waText(a));
+function waTab() {
+  const rows = DATA.waAlerts || [];
+  const groups = Object.values(rows.reduce((m, a) => { const k = a.kind + a.item_id; (m[k] = m[k] || {kind:a.kind, item_id:a.item_id, title:a.title, wilaya:a.wilaya, created_at:a.created_at, list:[]}).list.push(a); return m; }, {}));
+  const head = '<p class="note">الإشعارات تصل داخل المنصة فقط. هنا الطلبات المفتوحة في آخر 7 أيام، ومن يناسبها في نفس الولاية ولم يرد بعد. اضغط «أرسل واتساب» فيفتح واتساب برسالة جاهزة، وأرسلها أنت.</p>';
+  if (!groups.length) return head + '<p class="muted">لا توجد تنبيهات الآن. كل الطلبات المفتوحة وصلها رد أو لا يوجد من يناسبها.</p>';
+  return head + groups.map(g => box(`<h2 class="sub">${g.kind === 'find' ? `وين أحصل؟ #${g.item_id}` : `طلب صيانة #${g.item_id}`} · ${g.title}</h2>
+    <p class="muted">${g.wilaya} · ${day(g.created_at)} · <a href="${g.kind === 'find' ? '#/wanted/' : '#/order/'}${g.item_id}">عرض الطلب</a></p>
+    ${g.list.map(a => `<p class="item"><span>${a.recipient_name} <span class="muted" dir="ltr">${a.phone}</span></span>${a.phone
+      ? `<a class="btn${a.sent_at ? ' alt' : ''}" href="${waHref(a)}" target="_blank" rel="noopener noreferrer" data-wa="${a.kind}" data-item="${a.item_id}" data-to="${a.recipient}">${a.sent_at ? 'أُرسل · أرسل مجددًا' : 'أرسل واتساب'}</a>`
+      : '<span class="muted">لا يوجد رقم</span>'}</p>`).join('')}`)).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-wa]'); if (!b || !db || !isStaff()) return;
+  try { must(await db.rpc('staff_wa_mark', {p_kind:b.dataset.wa, p_item:Number(b.dataset.item), p_recipient:b.dataset.to}));
+    const a = (DATA.waAlerts || []).find(x => x.kind === b.dataset.wa && String(x.item_id) === b.dataset.item && x.recipient === b.dataset.to);
+    if (a) a.sent_at = new Date().toISOString();
+    b.textContent = 'أُرسل · أرسل مجددًا'; b.classList.add('alt');
+  } catch (err) { console.error(err); }
+});
 
 /* ---------- بحث شامل ---------- */
 const searchTab = () => box(`<label>ابحث في الأعضاء والمحلات ومقدمي الخدمة والمنتجات والطلبات<input id="adminq" type="search" autocomplete="off" placeholder="اسم، رقم هاتف، رقم طلب، خدمة، ولاية" maxlength="60"></label>`) + '<div id="adminres" class="stack" aria-live="polite"><p class="muted">اكتب حرفين على الأقل.</p></div>';
@@ -2308,7 +2363,7 @@ function adminMenu() {
   const n = (list) => list ? ` <span class="count">${list}</span>` : '';
   const pending = DATA.shops.filter(s => PENDING.includes(stage('shop', s))).length + DATA.providers.filter(s => PENDING.includes(stage('provider', s))).length;
   const all = [
-    ['الرئيسية', [['', 'ملخص المنصة', 0], ['search', 'بحث شامل', 0], ['support', 'رسائل الدعم', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, true], ['platform', 'حالة المنصة', 0, true]]],
+    ['الرئيسية', [['', 'ملخص المنصة', 0], ['whatsapp', 'تنبيهات واتساب', waPending()], ['search', 'بحث شامل', 0], ['support', 'رسائل الدعم', (DATA.support || []).filter(m => m.kind === 'support' && m.status === 'open').length, true], ['platform', 'حالة المنصة', 0, true]]],
     ['التسويق', [['campaigns', 'الحملات', 0], ['marketing', 'مؤشرات التسويق', 0]]],
     ['الإطلاق التجريبي', [['launch', 'مؤشرات الإطلاق', 0], ['areas', 'مناطق الإطلاق', 0, true], ['feedback', 'الملاحظات', feedbackRows().filter(m => m.status === 'open').length]]],
     ['الأعضاء', [['users', 'المستخدمون', 0], ['review', 'طلبات التسجيل', pending], ['shops', 'دليل المحلات', 0], ['providers', 'مقدمو الخدمة', 0], ['categories', 'تصنيفات المحلات', 0, true]]],
@@ -2317,7 +2372,7 @@ function adminMenu() {
   ];
   return all.map(([title, items]) => [title, items.filter(i => !i[3] || isAdmin()).map(([k, t, c]) => ({key:k, label:t, badge:n(c)}))]);
 }
-const ADMIN_BODY = () => ({'':overviewTab, users:usersTab, review:reviewTab, shops:shopsTab, providers:providersTab, requests:requestsTab, services:adminServicesTab, products:productsTab, pcats:adminPcatsTab, finds:findsTab,
+const ADMIN_BODY = () => ({'':overviewTab, whatsapp:waTab, users:usersTab, review:reviewTab, shops:shopsTab, providers:providersTab, requests:requestsTab, services:adminServicesTab, products:productsTab, pcats:adminPcatsTab, finds:findsTab,
   reviews:reviewsTab, reports:reportsTab, ads:adsTab, notify:notifyTab, log:logTab, categories:categoriesTab, support:supportTab, platform:platformTab, launch:launchTab, areas:areasTab, feedback:feedbackTab, review:() => ownerlessConsent() + reviewTab(), campaigns:campaignsTab, marketing:marketingTab, search:searchTab, export:exportTab});
 const categoriesTab = () => form('addcategory', input('اسم تصنيف جديد', 'name', '', 'required minlength="2" maxlength="40"') + input('الترتيب', 'sort', '100', 'type="number" min="0" max="998"'), 'إضافة التصنيف')
   + catList().map(c => `<div class="card" data-category="${c.id}"><form class="stack" data-live="editcategory">${hidden('id', c.id)}${input('الاسم', 'name', c.name, `required minlength="2" maxlength="40"${c.is_other ? ' readonly' : ''}`)}${input('الترتيب', 'sort', c.sort, 'type="number" min="0" max="999"')}<p class="muted">${DATA.shops.filter(s => s.category_id === c.id).length} من المحلات</p><div class="row"><button class="btn alt" type="submit">حفظ</button>${c.is_other ? '<span class="muted">تصنيف أساسي لا يُحذف</span>' : actBtn('delcat', 'حذف (تنتقل محلاته إلى «محلات أخرى»)', {id:c.id}, 'btn alt')}</div><p class="note" role="status" hidden></p></form></div>`).join('');
@@ -2967,7 +3022,7 @@ const joinShopsPage = () => ['خلّ محلك أقرب لعملائك مع مر�
     ['استقبل الاستفسارات', 'يراسلك العملاء داخل المنصة دون أن يظهر رقم أحدهم للعامة.'],
     ['رد على «وين أحصل؟»', 'تظهر لك طلبات البحث المناسبة لتصنيفاتك ومنطقتك، فترد بأن المنتج متوفر أو بمعلومة تفيد.'],
     ['صل إلى عملاء جدد', 'بعد اعتماد الإدارة تظهر صفحتك في دليل المحلات ضمن المناطق المفعّلة، ويمكنك مشاركة رابطها.']])}</section>
-  <section class="block">${head('ما الذي تحصل عليه؟', '')}<div class="card">${points(BENEFITS.merchant)}<p class="muted">الإشعارات تصلك داخل المنصة فقط حاليًا.</p><div><a class="btn" href="#/add-shop">سجّل محلك الآن</a></div></div></section></div>`];
+  <section class="block">${head('ما الذي تحصل عليه؟', '')}<div class="card">${points(BENEFITS.merchant)}<p class="muted">الإشعارات تصلك داخل المنصة، وفريق مركاز ينبهك على واتساب بالطلبات الجديدة المناسبة لنشاطك.</p><div><a class="btn" href="#/add-shop">سجّل محلك الآن</a></div></div></section></div>`];
 
 const joinProvidersPage = () => ['خدماتك تستحق أن يعرفها الجميع', mktHero('خدماتك تستحق أن يعرفها الجميع', 'سواء كنت فنيًا أو صاحب حرفة أو خدمة منزلية، عرّف أهل منطقتك بعملك.', providerCta() || '<a class="btn gold" href="#/contact">تواصل مع الدعم</a>')
   + `<div class="wrap mkt">${otherRoleNote()}${TRIAL_NOTE}
