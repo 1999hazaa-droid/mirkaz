@@ -2,5 +2,6 @@
 window.MIRKAZ_CONFIG = {
   env: 'development',
   supabaseUrl: 'https://YOUR-PROJECT-REF.supabase.co',
-  supabasePublishableKey: 'sb_publishable_...'
+  supabasePublishableKey: 'sb_publishable_...',
+  supportWhatsapp: ''   // رقم واتساب الدعم بصيغة 968XXXXXXXX، يظهر زر «واتساب الدعم» عند تعبئته
 };
