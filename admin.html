@@ -485,6 +485,8 @@ const home = () => `
 const page = (title, lead, body) => `<div class="wrap page"><h1 tabindex="-1">${title}</h1><p class="lead">${lead}</p>${body}</div>`;
 const grid = (items, empty = 'لا توجد نتائج مطابقة. جرّب كلمة أو ولاية أخرى.') => items.length ? `<div class="grid">${items.join('')}</div>` : `<p class="note">${empty}</p>`;
 const results = (q, w, kind) => grid(find(q, w, kind).map(i => i.html));
+/* بحث بدون نتيجة لا يكون نهاية الطريق: اسأل المحلات أو اطلب فني */
+const searchHelp = q => `<section class="block"><div class="feature"><div><h2>ما لقيت اللي تدور عليه؟</h2><p class="muted">اكتب طلبك مرة وحدة، وتوصله المحلات اللي تبيع هذا النوع وترد عليك. ولو تحتاج فني، أرسل طلب صيانة وقارن العروض.</p></div><div class="row tight"><a class="btn gold" href="${'#/help' + (q ? '?q=' + encodeURIComponent(q) : '')}">اسأل المحلات</a><a class="btn alt" href="#/maintenance">اطلب فني</a></div></div></section>`;
 
 const demoForm = (fields, button, done) => `<form class="card form stack" data-demo="${done}">${fields}<p class="note">نسخة تجريبية: لا تُرسل البيانات ولا تُحفظ.</p><button class="btn" type="submit">${button}</button><p class="ok" role="status" hidden></p></form>`;
 const field = (label, attrs) => `<label>${label}<input ${attrs}></label>`;
@@ -495,7 +497,7 @@ function render(path, params) {
   const wrapSearch = html => `<div style="margin-bottom:24px">${html.replace('class="search"','class="search" style="margin:0"')}</div>`;
   switch (name) {
     case '': return ['وجهتك لكل احتياج', home()];
-    case 'search': return ['نتائج البحث', page('نتائج البحث', `${q ? `عن «${esc(q)}»` : 'كل العناصر'}${w ? ` في ${esc(w)}` : ''}`, wrapSearch(searchBox(q, w, k)) + results(q, w, k))];
+    case 'search': return ['نتائج البحث', page('نتائج البحث', `${q ? `عن «${esc(q)}»` : 'كل العناصر'}${w ? ` في ${esc(w)}` : ''}`, wrapSearch(searchBox(q, w, k)) + results(q, w, k) + searchHelp(q))];
     case 'stores': return directoryPage(params);
     case 'add-shop': return addShopPage();
     case 'find': return finderPage(params);
@@ -1166,7 +1168,7 @@ function shopPage(id) {
     ${live ? '' : '<p class="note">محل تجريبي للعرض فقط، وليس محلًا فعليًا معتمدًا. التقييم والبلاغات والمفضلة تعمل بعد ربط قاعدة البيانات.</p>'}
     ${s.cover || !live ? `<div class="shopimg big">${shopVisual(s)}</div>` : ''}
     <div class="shophead">${picture(s.logo_path, 'شعار ' + s.name, 'avatar')}<div class="row tight">${verifiedBadge(s)}${foundingBadge(s)}${s.featured ? '<span class="badge">محل مميز</span>' : ''}${openLabel(s)}</div></div>
-    <div class="row">${s.phone ? `<a class="btn" href="${telHref(s.phone)}">اتصل بالمحل</a>` : ''}
+    <div class="row">${s.phone ? `<a class="btn" href="${telHref(s.phone)}">اتصل بالمحل</a><a class="btn alt" href="${waMsg(s.phone, `السلام عليكم، شفت محلكم «${unesc(s.name)}» في مركاز وأبي أسأل:`)}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}
       ${live && hasLocation(s) ? `<a class="btn alt" href="${directionsUrl(s)}" target="_blank" rel="noopener noreferrer">افتح الموقع على الخريطة</a>` : ''}
       ${live && published && user && (mine || isStaff()) ? `<a class="btn alt" href="#/poster/${s.id}">ملصق QR للمحل</a>` : ''}
       ${live && published ? actBtn('fav', DATA.favorites.includes(s.id) ? 'إزالة من المفضلة' : 'أضف إلى المفضلة', {id:s.id}, 'btn alt') : ''}</div>
@@ -1442,6 +1444,8 @@ const reviewsOf = id => DATA.reviews.filter(r => r.provider_id === id && !r.hidd
 const average = (list, key) => list.reduce((a, r) => a + r[key], 0) / list.length;
 const scoreLine = id => { const l = reviewsOf(id); return l.length ? `جودة العمل ${average(l, 'quality').toFixed(1)} · الالتزام بالموعد ${average(l, 'punctuality').toFixed(1)} · التواصل ${average(l, 'communication').toFixed(1)}` : ''; };
 const whatsapp = phone => 'https://wa.me/' + (d => d.length === 8 ? '968' + d : d)(String(phone).replace(/\D/g, ''));
+/* رسالة جاهزة تذكر مركاز: الزبون يبدأ بسهولة، وصاحب المحل يعرف إن الزبون جاه من مركاز */
+const waMsg = (phone, text) => whatsapp(phone) + '?text=' + encodeURIComponent(text);
 const myProvider = () => DATA.providers.find(p => p.id === user.id);
 const canServe = (p, r) => p && p.status === 'approved' && p.specialties.includes(r.service) && p.areas.includes(r.wilaya) && (!r.target_provider_id || r.target_provider_id === p.id) && r.customer_id !== p.id;
 const placeOf = r => [governorateOf(r.wilaya), r.wilaya, r.area].filter(Boolean).join('، ');
@@ -1495,7 +1499,7 @@ function providerPublicPage(id) {
     ${CONFIGURED ? '' : '<p class="note">ملف تجريبي للعرض فقط.</p>'}
     <div class="shophead">${p.avatar_path ? picture(p.avatar_path, p.name, 'avatar') : ''}<div>${verification}</div></div>
     <div class="row">${published && !mine ? `<a class="btn" href="#/request${CONFIGURED ? '?pro=' + p.id : '/' + p.service}">اطلب الخدمة</a>` : ''}
-      ${p.public_phone ? `<a class="btn alt" href="${telHref(p.public_phone)}">اتصال</a><a class="btn alt" href="${whatsapp(p.public_phone)}" target="_blank" rel="noopener noreferrer">تواصل عبر واتساب</a>` : ''}</div>
+      ${p.public_phone ? `<a class="btn alt" href="${telHref(p.public_phone)}">اتصال</a><a class="btn alt" href="${waMsg(p.public_phone, 'السلام عليكم، شفت ملفك في مركاز وأبي أسأل عن خدمة.')}" target="_blank" rel="noopener noreferrer">تواصل عبر واتساب</a>` : ''}</div>
     ${p.public_phone || !CONFIGURED ? '' : '<p class="muted">لم ينشر رقمًا للعامة. يظهر رقمه لك بعد تأكيده موعد طلبك.</p>'}
     ${p.description ? box(`<h2 class="sub">الخدمات</h2><p>${p.description}</p>`) : ''}
     ${box(`<h2 class="sub">معلومات</h2><p class="item"><span>التخصص</span><span>${specialties.join('، ')}</span></p><p class="item"><span>مناطق العمل</span><span>${(p.areas || [p.w]).join('، ')}</span></p>${p.hours ? `<p class="item"><span>أوقات العمل</span><span>${p.hours}</span></p>` : ''}${p.completed_count ? `<p class="item"><span>خدمات مكتملة عبر مركاز</span><span>${p.completed_count}</span></p>` : ''}`)}
@@ -1889,7 +1893,7 @@ function productPage(id, params) {
     <p class="muted">${[governorateOf(shop.w), shop.w, shop.area].filter(Boolean).join('، ')}${kmText(shop) ? ` · ${kmText(shop)}` : ''}</p>
     <p class="item"><span>السعر</span><strong>${priceText(x)}</strong></p><p class="item"><span>التوفر</span><span class="${stockClass(x)}">${stockText(x)}</span></p>
     <p class="item"><span>آخر تحديث</span><span>${dateOnly(x.updatedAt)}</span></p>
-    <div class="actions">${shop.phone ? `<a class="btn" href="${telHref(shop.phone)}">اتصال</a><a class="btn alt" href="${whatsapp(shop.phone)}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}
+    <div class="actions">${shop.phone ? `<a class="btn" href="${telHref(shop.phone)}">اتصال</a><a class="btn alt" href="${waMsg(shop.phone, `السلام عليكم، شفت «${unesc(x.name)}» عندكم في مركاز. متوفر؟ وكم سعره؟\n${appLink('product/' + x.id)}`)}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}
       ${live && hasLocation(shop) ? `<a class="btn alt" href="${directionsUrl(shop)}" target="_blank" rel="noopener noreferrer">موقع المحل</a>` : ''}
       ${x.id !== p.id ? `<a class="btn alt" href="#/product/${x.id}">التفاصيل</a>` : `<a class="btn alt" href="#/shop/${shop.id}">صفحة المحل</a>`}</div></div>`;
   const saved = live && DATA.productFavorites.includes(p.id);
