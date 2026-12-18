@@ -2043,7 +2043,7 @@ function strengthBox(title, items, why) {
 document.addEventListener('click', e => {
   const a = e.target.closest('a[data-focus]'); if (!a) return;
   const go = () => { const el = document.querySelector('#app ' + a.dataset.focus); if (!el) return; el.scrollIntoView({behavior:'smooth', block:'center'}); setTimeout(() => el.focus({preventScroll:true}), 350); };
-  if (location.hash === a.getAttribute('href')) { e.preventDefault(); go(); } else setTimeout(go, 700);
+  if (location.hash === a.getAttribute('href')) { e.preventDefault(); e.stopImmediatePropagation(); go(); } else setTimeout(go, 700);
 });
 
 function shopShareBox(s) {
