@@ -70,6 +70,9 @@ nav.main a{padding:12px}
 .hero p{color:#D3E0D9;font-size:18px;max-width:520px;margin-block:18px 28px}
 .row{display:flex;flex-wrap:wrap;gap:12px}
 .hero svg{width:100%;height:auto}
+details.more{border:1px dashed var(--line);border-radius:14px;padding:10px 14px;background:#fff}
+details.more > summary{cursor:pointer;font-weight:600;color:var(--green)}
+details.more[open] > summary{margin-bottom:12px}
 .poster{background:#fff;border:3px solid var(--green);border-radius:24px;max-width:420px;margin:0 auto;padding:28px 24px;text-align:center;color:var(--ink)}
 .poster .pname{font:800 28px Alexandria,'IBM Plex Sans Arabic',sans-serif;color:var(--green);margin-top:12px;line-height:1.4}
 .poster .pcat{color:var(--muted)}
@@ -1149,6 +1152,16 @@ const picker = (lat, lng, note = 'لا يظهر الموقع للعامة إلا
   <div class="row tight"><button type="button" class="chip" data-pick="open">حدد على الخريطة</button><button type="button" class="chip" data-pick="me">استخدم موقعي الحالي</button><button type="button" class="chip" data-pick="clear">إزالة الموقع</button></div>
   <div class="map small" hidden></div><p class="muted" data-picked>${lat != null && lat !== '' ? 'تم تحديد الموقع.' : 'لم يحدد موقع.'}</p></fieldset>`;
 const categoryField = cur => select('نوع النشاط', 'category', [['', 'اختر نوع النشاط'], ...catList().map(c => [String(c.id), c.name])], String(cur || '')).replace('<select ', '<select required ');
+/* تسجيل المحل السريع: الحقول الأساسية فقط، والباقي اختياري */
+const quickShopFields = (s = {}) => input('اسم المحل', 'name', s.name || '', 'required minlength="2" maxlength="80"')
+  + categoryField(s.category_id)
+  + input('رقم الهاتف (يظهر للعامة)', 'phone', s.phone || '', 'type="tel" required maxlength="20" inputmode="tel"')
+  + placeFields(s.wilaya, s.area || '');
+const shopExtraFields = (s = {}, priv = {}) => area('وصف النشاط', 'description', s.description || '', 600, 'placeholder="مثال: قطع غيار مكيفات وثلاجات، وتوصيل داخل الولاية"')
+  + input('اسم صاحب المحل أو المسؤول (لا يظهر للعامة)', 'owner_name', priv.owner_name || (profile ? profile.full_name : ''), 'maxlength="80"')
+  + picker(priv.lat, priv.lng)
+  + input('أوقات العمل', 'hours', s.hours || '', 'maxlength="120" placeholder="مثال: السبت إلى الخميس 9 ص – 9 م"')
+  + fileField('شعار المحل (تُصغَّر تلقائيًا)', 'logo');
 function shopFields(s = {}, priv = {}) {
   return input('اسم المحل', 'name', s.name || '', 'required minlength="2" maxlength="80"')
     + input('اسم صاحب المحل أو المسؤول (لا يظهر للعامة)', 'owner_name', priv.owner_name || (profile ? profile.full_name : ''), 'required maxlength="80"')
@@ -1160,9 +1173,11 @@ function shopFields(s = {}, priv = {}) {
 }
 function addShopPage() {
   const wrap = (lead, body) => ['أضف محلك', page('أضف محلك إلى مركاز', lead, body)];
-  const fields = (s, priv) => shopFields(s, priv) + fileField('صور المحل (حتى 8 صور، تُصغَّر تلقائيًا)', 'photos', 'multiple')
-    + area('المنتجات (سطر لكل منتج)', 'products', '', 1200) + area('الخدمات (سطر لكل خدمة)', 'services', '', 1200);
-  const lead = 'أرسل بيانات محلك، وتراجعها الإدارة قبل نشرها.';
+  const fields = (s, priv) => quickShopFields(s) + fileField('صورة لواجهة المحل أو من داخله (تقدر تصوّرها الحين بالكاميرا)', 'photos', 'multiple')
+    + `<details class="more"><summary>تفاصيل إضافية (اختياري، تقدر تكملها بعدين من لوحة المحل)</summary><div class="stack">`
+    + shopExtraFields(s, priv)
+    + area('المنتجات (سطر لكل منتج)', 'products', '', 1200) + area('الخدمات (سطر لكل خدمة)', 'services', '', 1200) + '</div></details>';
+  const lead = 'دقيقة وحدة: اسم المحل ونشاطه ورقمه وولايته، والباقي تكمله بعدين. تراجع الإدارة الصفحة قبل نشرها.';
   if (!CONFIGURED) return wrap(lead, `<form class="card form stack" data-demo="هذه تجربة: لم يُحفظ الطلب ولم يُرسل للمراجعة. يعمل التسجيل بعد ربط قاعدة البيانات.">${fields({}, {})}<p class="note">نسخة تجريبية: لا تُرسل البيانات ولا تُحفظ.</p><button class="btn" type="submit">إرسال طلب التسجيل</button><p class="ok" role="status" hidden></p></form>`);
   if (!ready) return wrap('جارٍ التحميل…', '');
   if (!user) { intent = '#/add-shop'; return wrap('تحتاج حسابًا ليبقى محلك تحت إدارتك وحدك.', '<div class="row"><a class="btn" href="#/register/business">إنشاء حساب محل تجاري</a><a class="btn alt" href="#/login">لدي حساب</a></div>'); }
@@ -1918,6 +1933,19 @@ const favoritesTab = () => '<h2>المنتجات</h2>' + grid(PRODUCTS.filter(p 
   + '<h2>المحلات</h2>' + grid(SHOPS.filter(s => DATA.favorites.includes(s.id)).map(shopCard), 'لم تحفظ أي محل بعد.');
 
 /* ---------- لوحة المحل ---------- */
+function quickProductFields() {
+  const cat = String((pcats().find(c => c.is_other) || {}).id || '');
+  return input('اسم المنتج', 'name', '', 'required minlength="2" maxlength="80" placeholder="مثال: فلتر مكيف سبليت"')
+    + fileField('صورة المنتج (صوّرها بالكاميرا أو اختر من الصور، حتى 4)', 'photos', 'multiple')
+    + input('السعر بالريال (اختياري)', 'price', '', 'type="number" step="0.001" min="0" inputmode="decimal"')
+    + select('حالة التوفر', 'available', [['true', 'متوفر'], ['', 'غير مؤكد'], ['false', 'غير متوفر']], 'true')
+    + select('التصنيف', 'category', pcats().map(c => [String(c.id), c.name]), cat)
+    + `<details class="more"><summary>تفاصيل أكثر (اختياري)</summary><div class="stack">`
+    + input('العلامة التجارية', 'brand', '', 'maxlength="60"') + input('رقم القطعة', 'part', '', 'maxlength="60" dir="auto"')
+    + input('نوع المنتج', 'kind', '', 'maxlength="60" placeholder="مثال: فلتر، شاحن"') + area('وصف مختصر', 'description', '', 600)
+    + area('المواصفات (كل سطر: الاسم: القيمة)', 'specs', '', 800) + input('الكمية (لا تظهر للعملاء)', 'quantity', '', 'type="number" step="1" min="0" max="1000000"')
+    + '</div></details>';
+}
 function productFields(p = {}, qty = '') {
   return input('اسم المنتج', 'name', p.name || '', 'required minlength="2" maxlength="80"')
     + select('التصنيف', 'category', pcats().map(c => [String(c.id), c.name]), String(p.category_id || (pcats().find(c => c.is_other) || {}).id || ''))
@@ -1942,7 +1970,7 @@ function merchantProducts(s) {
         ${photos.length ? `<div class="gallery">${photos.map(x => `<figure>${picture(x.path, p.name, 'fill')}${actBtn('delpphoto', 'حذف', {id:x.id, path:x.path}, 'btn alt')}</figure>`).join('')}</div>` : ''}
         ${photos.length < 4 ? `<form class="stack" data-live="pphotos">${hidden('id', p.id)}${fileField('أضف صورًا (4 كحد أقصى)', 'photos', 'multiple required')}<button class="btn alt" type="submit">رفع الصور</button><p class="note" role="status" hidden></p></form>` : ''}
         <div>${actBtn('delproduct', 'حذف المنتج', {id:p.id}, 'btn alt')}</div></div></details></div>`; };
-  return `<details data-shop="new" ${list.length ? '' : 'open'}><summary>إضافة منتج جديد</summary>${form('addproduct', hidden('shop_id', s.id) + productFields() + fileField('صور المنتج (حتى 4)', 'photos', 'multiple'), 'إضافة المنتج')}</details>`
+  return `<details data-shop="new" ${list.length ? '' : 'open'}><summary>إضافة منتج جديد</summary>${form('addproduct', hidden('shop_id', s.id) + quickProductFields(), 'إضافة المنتج')}</details>`
     + cards(list.map(entry), 'لا يوجد منتج بعد.');
 }
 const wantedFor = s => s && s.status === 'approved' ? DATA.finds.filter(f => f.user_id !== user.id && f.status !== 'removed' && (DATA.findReplies.some(r => r.find_id === f.id && r.shop_id === s.id) || (['open','answered'].includes(f.status) && shopSells(s, f.category_id)))) : [];
